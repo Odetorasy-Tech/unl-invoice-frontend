@@ -5,6 +5,11 @@ import {
   useDeleteEmailTemplate,
   useEmailPlaceholders,
   useEmailSettings,
+  useSendTestEmail,
+  useMicrosoftStatus,
+  useConnectMicrosoft,
+  useDisconnectMicrosoft,
+  type EmailProvider,
   useEmailTemplates,
   useListClients,
   useSaveEmailTemplate,
@@ -32,6 +37,162 @@ const DOC_TYPES: { value: EmailDocumentType; label: string }[] = [
   { value: "WCC", label: "WCC" },
   { value: "REMINDER", label: "Overdue reminder (to clients)" },
 ];
+
+function OutlookConnection() {
+  const { data } = useMicrosoftStatus();
+  const connect = useConnectMicrosoft();
+  const disconnect = useDisconnectMicrosoft();
+  const { toast } = useToast();
+
+  // Coming back from Microsoft: ?microsoft=connected|error&message=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("microsoft");
+    if (!result) return;
+    const message = params.get("message") || "";
+    if (result === "connected") toast({ title: "Outlook connected", description: message });
+    else toast({ title: "Outlook not connected", description: message, variant: "destructive" });
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [toast]);
+
+  if (!data) return null;
+  return (
+    <div className="border-t pt-4 space-y-2">
+      <Label>My Outlook</Label>
+      {!data.appConfigured ? (
+        <p className="text-sm text-muted-foreground">Not set up on the server yet.</p>
+      ) : data.connected ? (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span>
+            Connected: <span className="font-medium">{data.displayName ? `${data.displayName} <${data.email}>` : data.email}</span>
+          </span>
+          <Button variant="outline" size="sm" onClick={() => connect.mutate()} disabled={connect.isPending}>Reconnect</Button>
+          <Button variant="ghost" size="sm" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>Disconnect</Button>
+          {data.lastError && <p className="w-full text-destructive">Last problem: {data.lastError}</p>}
+        </div>
+      ) : (
+        <div className="space-y-1">
+          <Button
+            onClick={() => connect.mutate(undefined, {
+              onError: (err) => toast({ title: "Could not start", description: apiErrorMessage(err), variant: "destructive" }),
+            })}
+            disabled={connect.isPending}
+          >
+            Connect my Outlook
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            You sign in to Microsoft once. The app can then send only as you. Then pick "My Outlook" above.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProviderSettings() {
+  const { data, isLoading } = useEmailSettings();
+  const update = useUpdateEmailSettings();
+  const test = useSendTestEmail();
+  const { toast } = useToast();
+  const [provider, setProvider] = useState<string>("");
+  const [fallback, setFallback] = useState<string>("none");
+  const [testTo, setTestTo] = useState("");
+  const [testWith, setTestWith] = useState<string>("current");
+
+  useEffect(() => {
+    if (!data) return;
+    setProvider(data.provider || data.defaultProvider || "turbify");
+    setFallback(data.fallbackProvider || "none");
+  }, [data]);
+
+  if (isLoading || !data) return <Skeleton className="h-40 w-full rounded-2xl" />;
+  const providers = data.providers ?? [];
+  const label = (v: string) => providers.find((p) => p.value === v)?.label ?? v;
+
+  const save = async () => {
+    try {
+      await update.mutateAsync({
+        provider: provider as EmailProvider,
+        fallbackProvider: fallback === "none" ? "" : (fallback as EmailProvider),
+      });
+      toast({ title: "Email provider saved" });
+    } catch (err) {
+      toast({ title: "Not saved", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const sendTest = async () => {
+    try {
+      const r = await test.mutateAsync({
+        to: testTo.trim(),
+        provider: testWith === "current" ? undefined : (testWith as EmailProvider),
+      });
+      toast({ title: `Test sent with ${r.providerLabel}`, description: "Check the inbox (and spam)." });
+    } catch (err) {
+      toast({ title: "Test failed", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const options = (allowNone: boolean) => (
+    <SelectContent>
+      {allowNone && <SelectItem value="none">None</SelectItem>}
+      {providers.map((p) => (
+        <SelectItem key={p.value} value={p.value} disabled={!p.configured}>
+          {p.label}{p.configured ? "" : " (not set up)"}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  );
+
+  return (
+    <div className="bg-card border rounded-2xl p-6 space-y-4">
+      <div>
+        <h3 className="font-semibold">Sending provider</h3>
+        <p className="text-sm text-muted-foreground">
+          Which mailbox service sends the emails. If the main one fails, the backup is tried once.
+        </p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label>Main</Label>
+          <Select value={provider} onValueChange={setProvider}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            {options(false)}
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label>Backup</Label>
+          <Select value={fallback} onValueChange={setFallback}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            {options(true)}
+          </Select>
+        </div>
+      </div>
+      <Button onClick={save} disabled={update.isPending}>{update.isPending ? "Saving..." : "Save"}</Button>
+
+      <OutlookConnection />
+
+      <div className="border-t pt-4 space-y-2">
+        <Label>Send a test email</Label>
+        <div className="flex flex-wrap gap-2">
+          <Input className="max-w-xs" type="email" placeholder="you@uniterm.com" value={testTo} onChange={(e) => setTestTo(e.target.value)} />
+          <Select value={testWith} onValueChange={setTestWith}>
+            <SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="current">Main, then backup ({label(provider)})</SelectItem>
+              {providers.filter((p) => p.configured).map((p) => (
+                <SelectItem key={p.value} value={p.value}>Only {p.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" onClick={sendTest} disabled={test.isPending || !testTo.trim()}>
+            {test.isPending ? "Sending..." : "Send test"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function GeneralSettings() {
   const { data, isLoading } = useEmailSettings();
@@ -271,6 +432,7 @@ function Templates() {
 export function EmailTab() {
   return (
     <div className="space-y-6">
+      <ProviderSettings />
       <GeneralSettings />
       <Templates />
     </div>

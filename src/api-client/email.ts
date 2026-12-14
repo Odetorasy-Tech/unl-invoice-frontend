@@ -29,7 +29,15 @@ export function useUpdateClientDefaultBanks() {
 }
 
 // ── Email settings ───────────────────────────────────────────────────────
-export type EmailSettings = { generalCc: string[]; replyTo: string | null };
+export type EmailProvider = "turbify" | "microsoft_smtp" | "microsoft_oauth" | "microsoft_graph" | "ses" | "console";
+export type EmailSettings = {
+  generalCc: string[];
+  replyTo: string | null;
+  provider?: EmailProvider | "";
+  fallbackProvider?: EmailProvider | "";
+  defaultProvider?: EmailProvider;
+  providers?: { value: EmailProvider; label: string; configured: boolean }[];
+};
 export type ClientEmailSettings = { clientId: number; toEmails: string[]; ccEmails: string[]; remindersEnabled?: boolean };
 export type EmailDocumentType = "INVOICE" | "LOCATION_INVOICE" | "WCC" | "REMINDER";
 export type EmailTemplate = {
@@ -50,6 +58,52 @@ export function useEmailSettings() {
   return useQuery({
     queryKey: EMAIL_SETTINGS_KEY,
     queryFn: () => customFetch<EmailSettings>("/api/email/settings"),
+  });
+}
+
+export type MicrosoftStatus = {
+  appConfigured: boolean;
+  redirectUri: string;
+  connected: boolean;
+  email: string | null;
+  displayName: string | null;
+  connectedAt: string | null;
+  lastUsedAt: string | null;
+  lastError: string | null;
+};
+
+export function useMicrosoftStatus() {
+  return useQuery({ queryKey: ["microsoft-status"], queryFn: () => customFetch<MicrosoftStatus>("/api/email/microsoft") });
+}
+
+/** Gets the Microsoft sign-in link and sends the browser there. */
+export function useConnectMicrosoft() {
+  return useMutation({
+    mutationFn: async () => {
+      const { url } = await customFetch<{ url: string }>("/api/email/microsoft/connect", { method: "POST" });
+      window.location.assign(url);
+    },
+  });
+}
+
+export function useDisconnectMicrosoft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => customFetch<MicrosoftStatus>("/api/email/microsoft", { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["microsoft-status"] });
+      qc.invalidateQueries({ queryKey: EMAIL_SETTINGS_KEY });
+    },
+  });
+}
+
+export function useSendTestEmail() {
+  return useMutation({
+    mutationFn: (data: { to: string; provider?: EmailProvider }) =>
+      customFetch<{ status: string; provider: string; providerLabel: string }>("/api/email/test", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
   });
 }
 

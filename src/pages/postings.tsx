@@ -1,0 +1,585 @@
+// Postings & Payments: what still needs posting to SAP (and the SAP upload
+// files for it), what SAP has posted, and what is still unpaid.
+import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "wouter";
+import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import {
+  apiErrorMessage,
+  sapBatchDownloadUrl,
+  trackingExportUrl,
+  useGenerateSapBatch,
+  useImportSapResults,
+  useListClients,
+  useMarkPosted,
+  usePendingPayments,
+  usePendingPostings,
+  useSapBatches,
+  useSapPreview,
+  type PendingPostingRow,
+  type PostingStatus,
+  type SapImportResult,
+  type SapPreview,
+} from "@/api-client";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+
+const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const rowKey = (r: { documentType: string; id: number }) => `${r.documentType}:${r.id}`;
+const docHref = (r: { documentType: string; id: number }) =>
+  r.documentType === "INVOICE"
+    ? `/invoices/${r.id}`
+    : r.documentType === "LOCATION_INVOICE"
+      ? `/location-invoices/${r.id}`
+      : `/debit-notes/${r.id}`;
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
+function Filters({
+  clientId,
+  setClientId,
+  currency,
+  setCurrency,
+  children,
+}: {
+  clientId: string;
+  setClientId: (v: string) => void;
+  currency: string;
+  setCurrency: (v: string) => void;
+  children?: ReactNode;
+}) {
+  const { data } = useListClients();
+  const clients = Array.isArray(data) ? data : [];
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="space-y-1">
+        <Label className="text-xs">Client</Label>
+        <Select value={clientId} onValueChange={setClientId}>
+          <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all-clients">All clients</SelectItem>
+            {clients.map((c) => (
+              <SelectItem key={c.id} value={String(c.id)}>{c.code} — {c.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1">
+        <Label className="text-xs">Currency</Label>
+        <Select value={currency} onValueChange={setCurrency}>
+          <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All</SelectItem>
+            <SelectItem value="NGN">NGN</SelectItem>
+            <SelectItem value="USD">USD</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Totals({ totals, label }: { totals?: Record<string, { count: number; amount: number }>; label: string }) {
+  if (!totals) return null;
+  return (
+    <div className="flex flex-wrap gap-3">
+      {Object.entries(totals).map(([cur, t]) => (
+        <Card key={cur} className="min-w-[200px]">
+          <CardContent className="py-3">
+            <p className="text-xs text-muted-foreground">{label} · {cur}</p>
+            <p className="text-lg font-semibold">{cur} {money(t.amount)}</p>
+            <p className="text-xs text-muted-foreground">{t.count} document{t.count === 1 ? "" : "s"}</p>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+// ── Pending postings ─────────────────────────────────────────────────────
+function PendingPostings() {
+  const { toast } = useToast();
+  const [clientId, setClientId] = useState("all-clients");
+  const [currency, setCurrency] = useState("all");
+  const [status, setStatus] = useState<"all" | PostingStatus>("PENDING");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [postingDate, setPostingDate] = useState(todayIso());
+  const [preview, setPreview] = useState<SapPreview | null>(null);
+  const [soNumbers, setSoNumbers] = useState<Record<string, string>>({});
+  const [markOpen, setMarkOpen] = useState(false);
+
+  const filters = {
+    clientId: clientId === "all-clients" ? null : Number(clientId),
+    currency: currency === "all" ? null : currency,
+    status: status === "all" ? null : status,
+  };
+  const { data, isLoading } = usePendingPostings(filters);
+  const rows = data?.rows ?? [];
+  const previewMut = useSapPreview();
+  const generate = useGenerateSapBatch();
+  const markPosted = useMarkPosted();
+
+  const chosen = useMemo(() => rows.filter((r) => selected.has(rowKey(r))), [rows, selected]);
+  const allChecked = rows.length > 0 && rows.every((r) => selected.has(rowKey(r)));
+  const toggle = (r: PendingPostingRow, on: boolean) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (on) next.add(rowKey(r));
+      else next.delete(rowKey(r));
+      return next;
+    });
+  const refs = chosen.map((r) => ({ documentType: r.documentType, id: r.id }));
+
+  const openPreview = async () => {
+    try {
+      setPreview(await previewMut.mutateAsync({ items: refs, postingDate }));
+    } catch (err) {
+      toast({ title: "Preview failed", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const runGenerate = async () => {
+    try {
+      const res = await generate.mutateAsync({ items: refs, postingDate });
+      toast({ title: "SAP upload files ready", description: `${res.name} downloaded. Upload them with the SAP add-in.` });
+      setPreview(null);
+      setSelected(new Set());
+    } catch (err) {
+      const problems = (err as { data?: { problems?: { invoiceNumber: string; problems: string[] }[] } }).data?.problems;
+      toast({
+        title: "Not generated",
+        description: problems?.length
+          ? problems.map((p) => `${p.invoiceNumber}: ${p.problems.join("; ")}`).join(" · ")
+          : apiErrorMessage(err),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const runMarkPosted = async () => {
+    try {
+      const res = await markPosted.mutateAsync({
+        items: chosen.map((r) => ({
+          documentType: r.documentType,
+          id: r.id,
+          sapSalesOrderNumber: soNumbers[rowKey(r)]?.trim() || null,
+        })),
+      });
+      toast({ title: `${res.updated} marked as posted` });
+      setMarkOpen(false);
+      setSelected(new Set());
+      setSoNumbers({});
+    } catch (err) {
+      toast({ title: "Not updated", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Filters clientId={clientId} setClientId={setClientId} currency={currency} setCurrency={setCurrency}>
+        <div className="space-y-1">
+          <Label className="text-xs">Status</Label>
+          <Select value={status} onValueChange={(v) => setStatus(v as "all" | PostingStatus)}>
+            <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="PENDING">Not in SAP yet</SelectItem>
+              <SelectItem value="UPLOADED">Uploaded, awaiting SO no.</SelectItem>
+              <SelectItem value="all">All unposted</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <Button
+          variant="outline"
+          onClick={() =>
+            window.open(trackingExportUrl("pending-postings", { ...filters, status: filters.status ?? undefined }), "_blank")
+          }
+        >
+          <FileSpreadsheet className="mr-2 h-4 w-4" /> Export
+        </Button>
+      </Filters>
+
+      <Totals totals={data?.totals} label="Unposted" />
+
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
+        <div className="space-y-1">
+          <Label className="text-xs">SAP posting date</Label>
+          <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} className="w-44" />
+        </div>
+        <Button onClick={openPreview} disabled={chosen.length === 0 || previewMut.isPending}>
+          {previewMut.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+          SAP upload files ({chosen.length})
+        </Button>
+        <Button variant="outline" onClick={() => setMarkOpen(true)} disabled={chosen.length === 0}>
+          <CheckCircle2 className="mr-2 h-4 w-4" /> Mark posted
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-64 w-full" />
+      ) : (
+        <div className="rounded-lg border overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-8">
+                  <Checkbox
+                    checked={allChecked}
+                    onCheckedChange={(v) => setSelected(v === true ? new Set(rows.map(rowKey)) : new Set())}
+                  />
+                </TableHead>
+                <TableHead>Invoice</TableHead>
+                <TableHead>Client</TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 && (
+                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8">Nothing waiting.</TableCell></TableRow>
+              )}
+              {rows.map((r) => (
+                <TableRow key={rowKey(r)}>
+                  <TableCell>
+                    <Checkbox checked={selected.has(rowKey(r))} onCheckedChange={(v) => toggle(r, v === true)} />
+                  </TableCell>
+                  <TableCell className="font-medium whitespace-nowrap">
+                    <Link href={docHref(r)} className="hover:underline">{r.invoiceNumber}</Link>
+                    <div className="text-xs text-muted-foreground">{r.invoiceDate}</div>
+                  </TableCell>
+                  <TableCell>{r.clientCode}</TableCell>
+                  <TableCell className="max-w-[360px] truncate" title={r.description}>{r.description}</TableCell>
+                  <TableCell className="text-right whitespace-nowrap">{r.currency} {money(r.amount)}</TableCell>
+                  <TableCell>
+                    {r.postingStatus === "UPLOADED" ? (
+                      <Badge variant="secondary">Batch #{r.uploadBatchId}</Badge>
+                    ) : (
+                      <Badge variant="outline">Not in SAP</Badge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {/* Preview of the SAP files before generating */}
+      <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>SAP upload files — posting date {preview?.postingDate}</DialogTitle>
+            <DialogDescription>One sales order file per invoice, zipped. Check the values SAP will receive.</DialogDescription>
+          </DialogHeader>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Invoice</TableHead>
+                <TableHead>Account</TableHead>
+                <TableHead>Sales unit</TableHead>
+                <TableHead>Products</TableHead>
+                <TableHead>Cur</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {preview?.files.map((f) => (
+                <TableRow key={`${f.documentType}:${f.documentId}`}>
+                  <TableCell className="font-medium">
+                    {f.invoiceNumber}
+                    {f.salesOrder && <div className="text-xs text-muted-foreground max-w-[260px] truncate">{f.salesOrder.description}</div>}
+                  </TableCell>
+                  {f.problems.length > 0 ? (
+                    <TableCell colSpan={4} className="text-destructive text-sm">
+                      <AlertTriangle className="inline h-4 w-4 mr-1" />
+                      {f.problems.join("; ")}
+                    </TableCell>
+                  ) : (
+                    <>
+                      <TableCell>{f.salesOrder?.accountId}</TableCell>
+                      <TableCell>{f.salesOrder?.salesUnit}</TableCell>
+                      <TableCell>{f.salesOrder?.items.map((i) => i.productId).join(" + ")}</TableCell>
+                      <TableCell>{f.salesOrder?.currency}</TableCell>
+                    </>
+                  )}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {preview && !preview.ready && (
+            <p className="text-sm text-destructive">
+              Fix the missing SAP details in <Link href="/settings/sap" className="underline">Settings → SAP</Link>, or untick those invoices.
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreview(null)}>Cancel</Button>
+            <Button onClick={runGenerate} disabled={!preview?.ready || generate.isPending}>
+              {generate.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              Generate & download
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Mark posted by hand (optional SO numbers) */}
+      <Dialog open={markOpen} onOpenChange={setMarkOpen}>
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Mark {chosen.length} as posted</DialogTitle>
+            <DialogDescription>
+              SAP sales order numbers are optional here. Importing SAP's result files (next tab) fills them in automatically.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {chosen.map((r) => (
+              <div key={rowKey(r)} className="flex items-center gap-3">
+                <span className="w-44 text-sm font-medium">{r.invoiceNumber}</span>
+                <Input
+                  placeholder="SAP sales order no."
+                  value={soNumbers[rowKey(r)] ?? ""}
+                  onChange={(e) => setSoNumbers((s) => ({ ...s, [rowKey(r)]: e.target.value }))}
+                />
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button onClick={runMarkPosted} disabled={markPosted.isPending}>
+              {markPosted.isPending ? "Saving..." : "Mark posted"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ── SAP batches & results ────────────────────────────────────────────────
+function SapBatches() {
+  const { toast } = useToast();
+  const { data: batches = [], isLoading } = useSapBatches();
+  const importResults = useImportSapResults();
+  const [results, setResults] = useState<SapImportResult[] | null>(null);
+
+  const onFiles = async (files: FileList | null) => {
+    if (!files?.length) return;
+    try {
+      const res = await importResults.mutateAsync(Array.from(files));
+      setResults(res.results);
+      toast({ title: `${res.posted} invoice${res.posted === 1 ? "" : "s"} marked as posted` });
+    } catch (err) {
+      toast({ title: "Import failed", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader><CardTitle className="text-base">Import SAP results</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            After uploading with the SAP add-in, save the files (SAP writes the new Sales Order ID into each) and drop
+            them here — individual .xlsx files or one .zip. Matching invoices get their SAP number and are marked posted.
+          </p>
+          <label className="inline-flex">
+            <input
+              type="file"
+              multiple
+              accept=".xlsx,.zip"
+              className="hidden"
+              onChange={(e) => {
+                onFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <span className="inline-flex items-center rounded-md border px-4 py-2 text-sm cursor-pointer hover:bg-muted">
+              {importResults.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+              Choose files
+            </span>
+          </label>
+          {results && (
+            <Table>
+              <TableHeader>
+                <TableRow><TableHead>File</TableHead><TableHead>Invoice</TableHead><TableHead>SAP SO</TableHead><TableHead>Result</TableHead></TableRow>
+              </TableHeader>
+              <TableBody>
+                {results.map((r, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="text-xs">{r.file}</TableCell>
+                    <TableCell>{r.invoiceNumber ?? "—"}</TableCell>
+                    <TableCell>{r.salesOrderId ?? "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant={r.status === "posted" ? "default" : "secondary"}>{r.status}</Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Upload batches</CardTitle></CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <Skeleton className="h-32 w-full" />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow><TableHead>Batch</TableHead><TableHead>Posting date</TableHead><TableHead>Files</TableHead><TableHead>Invoices</TableHead><TableHead /></TableRow>
+              </TableHeader>
+              <TableBody>
+                {batches.map((b) => (
+                  <TableRow key={b.id}>
+                    <TableCell>#{b.id}</TableCell>
+                    <TableCell>{b.postingDate}</TableCell>
+                    <TableCell>{b.fileCount}</TableCell>
+                    <TableCell className="max-w-[380px] truncate text-xs" title={b.invoiceNumbers.join(", ")}>
+                      {b.invoiceNumbers.join(", ")}
+                    </TableCell>
+                    <TableCell>
+                      {b.downloadable && (
+                        <Button variant="ghost" size="sm" onClick={() => window.open(sapBatchDownloadUrl(b.id), "_blank")}>
+                          <Download className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ── Pending payments ─────────────────────────────────────────────────────
+const AGING_ORDER = ["Over 90 days", "61-90 days", "31-60 days", "1-30 days", "Not due", "No due date"];
+
+function PendingPayments() {
+  const [clientId, setClientId] = useState("all-clients");
+  const [currency, setCurrency] = useState("all");
+  const [stage, setStage] = useState<"all" | "sent" | "posted">("all");
+  const filters = {
+    clientId: clientId === "all-clients" ? null : Number(clientId),
+    currency: currency === "all" ? null : currency,
+    stage,
+  };
+  const { data, isLoading } = usePendingPayments(filters);
+  const rows = data?.rows ?? [];
+
+  return (
+    <div className="space-y-4">
+      <Filters clientId={clientId} setClientId={setClientId} currency={currency} setCurrency={setCurrency}>
+        <div className="space-y-1">
+          <Label className="text-xs">Include</Label>
+          <Select value={stage} onValueChange={(v) => setStage(v as "all" | "sent" | "posted")}>
+            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All unpaid</SelectItem>
+              <SelectItem value="sent">Sent to client</SelectItem>
+              <SelectItem value="posted">Posted in SAP</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <Button variant="outline" onClick={() => window.open(trackingExportUrl("pending-payments", filters), "_blank")}>
+          <FileSpreadsheet className="mr-2 h-4 w-4" /> Export
+        </Button>
+      </Filters>
+
+      <Totals totals={data?.totals} label="Outstanding" />
+
+      {data?.aging &&
+        Object.entries(data.aging as Record<string, Record<string, number>>).map(([cur, buckets]) => (
+          <div key={cur} className="flex flex-wrap gap-2 text-xs">
+            <span className="font-medium">{cur} aging:</span>
+            {AGING_ORDER.filter((b) => buckets[b]).map((b) => (
+              <Badge key={b} variant={b.startsWith("Over") || b.startsWith("61") ? "destructive" : "secondary"}>
+                {b}: {money(buckets[b])}
+              </Badge>
+            ))}
+          </div>
+        ))}
+
+      {isLoading ? (
+        <Skeleton className="h-64 w-full" />
+      ) : (
+        <div className="rounded-lg border overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Document</TableHead>
+                <TableHead>Client</TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead className="text-right">Outstanding</TableHead>
+                <TableHead>Due</TableHead>
+                <TableHead>Aging</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 && (
+                <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground py-8">Nothing outstanding.</TableCell></TableRow>
+              )}
+              {rows.map((r) => (
+                <TableRow key={rowKey(r)}>
+                  <TableCell className="font-medium whitespace-nowrap">
+                    <Link href={docHref(r)} className="hover:underline">{r.number}</Link>
+                    <div className="text-xs text-muted-foreground">
+                      {r.documentType === "DEBIT_NOTE" ? "Debit note" : r.posted ? `Posted${r.sapSalesOrderNumber ? ` · SO ${r.sapSalesOrderNumber}` : ""}` : "Not posted"}
+                    </div>
+                  </TableCell>
+                  <TableCell>{r.clientCode}</TableCell>
+                  <TableCell className="max-w-[320px] truncate" title={r.description}>{r.description}</TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    {r.currency} {money(r.outstanding)}
+                    {r.received > 0 && <div className="text-xs text-muted-foreground">of {money(r.amountDue)}</div>}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{r.dueDate ?? "—"}</TableCell>
+                  <TableCell>
+                    <Badge variant={r.daysOverdue && r.daysOverdue > 60 ? "destructive" : r.daysOverdue ? "secondary" : "outline"}>
+                      {r.daysOverdue ? `${r.daysOverdue}d overdue` : r.aging}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function PostingsPage() {
+  return (
+    <div className="space-y-6">
+      <Tabs defaultValue="postings">
+        <TabsList>
+          <TabsTrigger value="postings">Pending postings</TabsTrigger>
+          <TabsTrigger value="sap">SAP batches & results</TabsTrigger>
+          <TabsTrigger value="payments">Pending payments</TabsTrigger>
+        </TabsList>
+        <TabsContent value="postings" className="mt-6"><PendingPostings /></TabsContent>
+        <TabsContent value="sap" className="mt-6"><SapBatches /></TabsContent>
+        <TabsContent value="payments" className="mt-6"><PendingPayments /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}

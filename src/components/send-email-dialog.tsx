@@ -1,0 +1,276 @@
+import { useEffect, useMemo, useState } from "react";
+import { Mail, Paperclip, Loader2, X } from "lucide-react";
+import {
+  apiErrorMessage,
+  parseEmailList,
+  useEmailDraft,
+  useListUsers,
+  useSendDocumentEmail,
+  type EmailMode,
+  type EmailTarget,
+} from "@/api-client";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { userDisplayName } from "@/lib/prepared-by";
+
+/**
+ * Emails a document as a PDF package (document + supporting files), made
+ * by the server.
+ *  - "To client": pre-filled with the client's To list, general CC and the
+ *    client's email template; ticking "mark as sent" fills the sent date.
+ *  - "Internal": pick staff from the user list and/or type addresses.
+ */
+export function SendEmailDialog({
+  target,
+  open,
+  onOpenChange,
+  title = "Send by email",
+  allowMarkAsSent = true,
+}: {
+  target: EmailTarget;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title?: string;
+  allowMarkAsSent?: boolean;
+}) {
+  const { toast } = useToast();
+  const [mode, setMode] = useState<EmailMode>("client");
+  const draft = useEmailDraft(target, mode, open);
+  const send = useSendDocumentEmail(target);
+  const { data: users = [] } = useListUsers();
+
+  const [toText, setToText] = useState("");
+  const [ccText, setCcText] = useState("");
+  const [subject, setSubject] = useState("");
+  const [body, setBody] = useState("");
+  const [userIds, setUserIds] = useState<string[]>([]);
+  const [markAsSent, setMarkAsSent] = useState(true);
+
+  // Fill the form whenever a fresh draft arrives (on open / mode switch).
+  useEffect(() => {
+    if (!draft.data) return;
+    setToText(draft.data.to.join(", "));
+    setCcText(draft.data.cc.join(", "));
+    setSubject(draft.data.subject);
+    setBody(draft.data.body);
+    setUserIds([]);
+  }, [draft.data]);
+
+  useEffect(() => {
+    if (!open) {
+      setMode("client");
+      setMarkAsSent(true);
+    }
+  }, [open]);
+
+  const pickedUsers = useMemo(
+    () => users.filter((u) => userIds.includes(u.id)),
+    [users, userIds],
+  );
+  const unpickedUsers = users.filter((u) => !userIds.includes(u.id));
+  const recipientCount = parseEmailList(toText).length + userIds.length;
+
+  const handleSend = async () => {
+    try {
+      const result = await send.mutateAsync({
+        mode,
+        to: parseEmailList(toText),
+        cc: parseEmailList(ccText),
+        userIds,
+        subject,
+        body,
+        markAsSent: mode === "client" && allowMarkAsSent && markAsSent,
+      });
+      toast({
+        title: "Email sent",
+        description:
+          `Sent to ${result.to.join(", ")}` +
+          (result.warnings.length ? `. Note: ${result.warnings.join("; ")}` : ""),
+      });
+      onOpenChange(false);
+    } catch (err) {
+      toast({ title: "Email not sent", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Mail className="h-5 w-5" /> {title}
+          </DialogTitle>
+          <DialogDescription>
+            {draft.data ? draft.data.clientName : "Preparing email…"}
+          </DialogDescription>
+        </DialogHeader>
+
+        <Tabs value={mode} onValueChange={(v) => setMode(v as EmailMode)}>
+          <TabsList>
+            <TabsTrigger value="client">To client</TabsTrigger>
+            <TabsTrigger value="internal">Internal (staff)</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {draft.isLoading ? (
+          <div className="space-y-3 py-2">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-40 w-full" />
+          </div>
+        ) : draft.isError ? (
+          <p className="text-sm text-destructive py-4">{apiErrorMessage(draft.error)}</p>
+        ) : (
+          <div className="space-y-4 py-2">
+            {mode === "client" && draft.data && draft.data.to.length === 0 && (
+              <p className="text-xs text-amber-600">
+                This client has no saved "To" addresses yet. Type them below, or add them in
+                Settings → Email so they fill in next time.
+              </p>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="email-to">To</Label>
+              <Input
+                id="email-to"
+                value={toText}
+                onChange={(e) => setToText(e.target.value)}
+                placeholder="name@company.com, other@company.com"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Add staff</Label>
+              <Select
+                value=""
+                onValueChange={(id) => setUserIds((ids) => (ids.includes(id) ? ids : [...ids, id]))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Pick a user to send to" />
+                </SelectTrigger>
+                <SelectContent>
+                  {unpickedUsers.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {userDisplayName(u)} — {u.email}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {pickedUsers.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {pickedUsers.map((u) => (
+                    <Badge key={u.id} variant="secondary" className="gap-1">
+                      {userDisplayName(u)}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${userDisplayName(u)}`}
+                        onClick={() => setUserIds((ids) => ids.filter((x) => x !== u.id))}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="email-cc">CC</Label>
+              <Input
+                id="email-cc"
+                value={ccText}
+                onChange={(e) => setCcText(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="email-subject">Subject</Label>
+              <Input id="email-subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="email-body">Message</Label>
+              <Textarea
+                id="email-body"
+                rows={9}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+              />
+              {draft.data && draft.data.unknownPlaceholders.length > 0 && (
+                <p className="text-xs text-amber-600">
+                  The template has placeholders that aren't recognised and were left as typed:{" "}
+                  {draft.data.unknownPlaceholders.map((p) => `{{${p}}}`).join(", ")}
+                </p>
+              )}
+            </div>
+
+            {draft.data && (
+              <div className="rounded-md border p-3 space-y-1">
+                <p className="text-sm font-medium flex items-center gap-1">
+                  <Paperclip className="h-4 w-4" /> Attachments
+                </p>
+                {draft.data.attachments.map((a) => (
+                  <p key={a.filename} className="text-sm text-muted-foreground">
+                    {a.filename}
+                    {a.supportingDocuments.length > 0 &&
+                      ` (with ${a.supportingDocuments.length} supporting document${a.supportingDocuments.length === 1 ? "" : "s"})`}
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {mode === "client" && allowMarkAsSent && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox checked={markAsSent} onCheckedChange={(v) => setMarkAsSent(v === true)} />
+                Mark as sent today (sets the due date) if no sent date is recorded yet
+              </label>
+            )}
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={send.isPending}>
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSend}
+            disabled={send.isPending || draft.isLoading || recipientCount === 0 || !subject.trim()}
+          >
+            {send.isPending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending…
+              </>
+            ) : (
+              <>
+                <Mail className="mr-2 h-4 w-4" /> Send
+              </>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

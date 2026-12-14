@@ -1,0 +1,254 @@
+// Hooks for pending postings / payments and SAP ByD sales-order upload files.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiUrl, customFetch } from "./custom-fetch";
+
+export type PostingDocType = "INVOICE" | "LOCATION_INVOICE";
+export type PostingStatus = "PENDING" | "UPLOADED";
+
+export type PendingPostingRow = {
+  documentType: PostingDocType;
+  id: number;
+  invoiceNumber: string;
+  invoiceDate: string;
+  clientId: number;
+  clientCode: string | null;
+  clientName: string | null;
+  description: string;
+  currency: string;
+  amount: number;
+  sentDate: string | null;
+  postingStatus: PostingStatus;
+  uploadBatchId: number | null;
+  uploadedAt: string | null;
+};
+
+export type PendingPaymentRow = {
+  documentType: PostingDocType | "DEBIT_NOTE";
+  id: number;
+  number: string;
+  date: string;
+  clientId: number;
+  clientCode: string | null;
+  clientName: string | null;
+  description: string;
+  currency: string;
+  amountDue: number;
+  received: number;
+  outstanding: number;
+  sentDate: string | null;
+  dueDate: string | null;
+  daysOverdue: number | null;
+  aging: string;
+  posted: boolean | null;
+  sapSalesOrderNumber: string | null;
+};
+
+type Totals = Record<string, { count: number; amount: number }>;
+
+export type TrackingFilters = { clientId?: number | null; currency?: string | null };
+
+function qs(params: Record<string, string | number | null | undefined>) {
+  const p = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "" && v !== "all-clients") p.set(k, String(v));
+  });
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+export function usePendingPostings(f: TrackingFilters & { status?: PostingStatus | null }) {
+  return useQuery({
+    queryKey: ["pending-postings", f],
+    queryFn: () =>
+      customFetch<{ rows: PendingPostingRow[]; totals: Totals }>(
+        `/api/tracking/pending-postings${qs({ clientId: f.clientId, currency: f.currency, status: f.status })}`,
+      ),
+  });
+}
+
+export function usePendingPayments(f: TrackingFilters & { stage?: "all" | "sent" | "posted" }) {
+  return useQuery({
+    queryKey: ["pending-payments", f],
+    queryFn: () =>
+      customFetch<{ rows: PendingPaymentRow[]; totals: Totals; aging: Record<string, Record<string, number>> }>(
+        `/api/tracking/pending-payments${qs({ clientId: f.clientId, currency: f.currency, stage: f.stage })}`,
+      ),
+  });
+}
+
+/** Excel export URL for either list (uses the session cookie). */
+export function trackingExportUrl(
+  kind: "pending-postings" | "pending-payments",
+  params: Record<string, string | number | null | undefined>,
+) {
+  return apiUrl(`/api/tracking/${kind}${qs({ ...params, format: "xlsx" })}`);
+}
+
+export function useMarkPosted() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: {
+      items: { documentType: PostingDocType; id: number; sapSalesOrderNumber?: string | null }[];
+      posted?: boolean;
+    }) => customFetch<{ updated: number }>("/api/tracking/mark-posted", { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+// ── SAP files ────────────────────────────────────────────────────────────
+export type SapDocRef = { documentType: PostingDocType; id: number };
+
+export type SapPreview = {
+  postingDate: string;
+  ready: boolean;
+  files: {
+    documentType: PostingDocType;
+    documentId: number;
+    invoiceNumber: string;
+    clientName: string;
+    problems: string[];
+    salesOrder: null | {
+      accountId: string;
+      salesUnit: string;
+      description: string;
+      externalReference: string;
+      currency: string;
+      postingDate: string;
+      items: { productId: string; quantity: number }[];
+    };
+  }[];
+};
+
+export function useSapPreview() {
+  return useMutation({
+    mutationFn: (data: { items: SapDocRef[]; postingDate?: string | null }) =>
+      customFetch<SapPreview>("/api/sap/preview", { method: "POST", body: JSON.stringify(data) }),
+  });
+}
+
+/** Generates the batch and downloads the zip of upload files. */
+export function useGenerateSapBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: { items: SapDocRef[]; postingDate?: string | null }) => {
+      const res = await fetch(apiUrl("/api/sap/batches"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        const err = new Error(body.error || "Could not generate the SAP files") as Error & { data?: unknown };
+        err.data = body;
+        throw err;
+      }
+      const blob = await res.blob();
+      const name =
+        /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || "SAP_Upload_Batch.zip";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+      return { name, batchId: Number(res.headers.get("X-Batch-Id")) || null };
+    },
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export type SapBatch = {
+  id: number;
+  postingDate: string;
+  fileCount: number;
+  createdAt: string;
+  invoiceNumbers: string[];
+  downloadable: boolean;
+};
+
+export function useSapBatches() {
+  return useQuery({ queryKey: ["sap-batches"], queryFn: () => customFetch<SapBatch[]>("/api/sap/batches") });
+}
+
+export function sapBatchDownloadUrl(id: number) {
+  return apiUrl(`/api/sap/batches/${id}/download`);
+}
+
+export type SapImportResult = {
+  file: string;
+  invoiceNumber?: string;
+  salesOrderId?: string;
+  status: string;
+};
+
+export function useImportSapResults() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (files: File[]) => {
+      const form = new FormData();
+      files.forEach((f) => form.append("files", f));
+      return customFetch<{ results: SapImportResult[]; posted: number }>("/api/sap/results", {
+        method: "POST",
+        body: form,
+      });
+    },
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+// ── SAP settings ─────────────────────────────────────────────────────────
+export type SapSettings = {
+  shipFrom: string;
+  itemType: string;
+  locationSalesUnit: string;
+  cateringProductUsd: string;
+  cateringProductNgn: string;
+  rigRateProductUsd: string;
+  rigRateProductNgn: string;
+};
+
+export type SapClientConfig = {
+  accountId: string;
+  salesUnit: string;
+  mainProduct: string;
+  markupProduct: string;
+  noMarkupProduct: string;
+  locationSalesUnit: string;
+  cateringProductUsd: string;
+  cateringProductNgn: string;
+  rigRateProductUsd: string;
+  rigRateProductNgn: string;
+};
+
+export function useSapSettings() {
+  return useQuery({ queryKey: ["sap-settings"], queryFn: () => customFetch<SapSettings>("/api/sap/settings") });
+}
+
+export function useUpdateSapSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Partial<SapSettings>) =>
+      customFetch<SapSettings>("/api/sap/settings", { method: "PUT", body: JSON.stringify(data) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-settings"] }),
+  });
+}
+
+export function useSapClientConfigs() {
+  return useQuery({
+    queryKey: ["sap-client-configs"],
+    queryFn: () =>
+      customFetch<{ clientId: number; clientCode: string; clientName: string; config: SapClientConfig | null }[]>(
+        "/api/sap/client-configs",
+      ),
+  });
+}
+
+export function useUpdateSapClientConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ clientId, data }: { clientId: number; data: Partial<SapClientConfig> }) =>
+      customFetch<SapClientConfig>(`/api/clients/${clientId}/sap`, { method: "PUT", body: JSON.stringify(data) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-client-configs"] }),
+  });
+}

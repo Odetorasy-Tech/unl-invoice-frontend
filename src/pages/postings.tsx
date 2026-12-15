@@ -157,12 +157,18 @@ function PendingPostings() {
     const item = confirmItems()[0];
     if (!item) return;
     const none = { shipFrom: false, price: false, task: false, attach: false };
+    const all = { shipFrom: true, price: true, task: true, attach: true };
     const steps: [string, typeof none][] = [
       ["Basic order (no ship-from, prices, tasks or PDF)", none],
       ["+ ship-from", { ...none, shipFrom: true }],
       ["+ prices", { ...none, price: true }],
       ["+ project tasks", { ...none, task: true }],
       ["+ PDF attachment", { ...none, attach: true }],
+      ["Everything together", all],
+      ["Everything except ship-from", { ...all, shipFrom: false }],
+      ["Everything except prices", { ...all, price: false }],
+      ["Everything except project tasks", { ...all, task: false }],
+      ["Everything except PDF", { ...all, attach: false }],
     ];
     const out: { label: string; status: string; message?: string }[] = [];
     setDiagnosis([]);
@@ -421,10 +427,14 @@ function PendingPostings() {
                 <div key={d.label} className="flex gap-2">
                   <Badge variant={d.status === "OK" ? "secondary" : "destructive"}>{d.status}</Badge>
                   <span>{d.label}</span>
-                  {d.message && <span className="text-muted-foreground truncate" title={d.message}>— {d.message}</span>}
+                  {d.message && (
+                    <span className="text-muted-foreground truncate" title={d.message}>
+                      — {d.message.replace(/1 additional sales areas exist for organizational unit [^;]*;?\s*/g, "").replace(/Labor resource missing;?\s*/g, "") || "only the usual warnings"}
+                    </span>
+                  )}
                 </div>
               ))}
-              {diagnosis.length < 5 && <p className="text-muted-foreground"><Loader2 className="inline h-3 w-3 animate-spin mr-1" />Checking...</p>}
+              {diagnosis.length < 10 && <p className="text-muted-foreground"><Loader2 className="inline h-3 w-3 animate-spin mr-1" />Checking...</p>}
             </div>
           )}
           <label className="flex items-center gap-2 text-sm">

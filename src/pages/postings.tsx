@@ -150,6 +150,32 @@ function PendingPostings() {
   const [attachPdf, setAttachPdf] = useState(true);
   const [checkResults, setCheckResults] = useState<Record<string, SapDirectResult>>({});
   const tasks = (catalog?.projectTasks ?? []).filter((t) => t.active);
+  const [diagnosis, setDiagnosis] = useState<{ label: string; status: string; message?: string }[] | null>(null);
+
+  // Find the cause: check the first invoice again with one part at a time (SAP saves nothing)
+  const runDiagnose = async () => {
+    const item = confirmItems()[0];
+    if (!item) return;
+    const none = { shipFrom: false, price: false, task: false, attach: false };
+    const steps: [string, typeof none][] = [
+      ["Basic order (no ship-from, prices, tasks or PDF)", none],
+      ["+ ship-from", { ...none, shipFrom: true }],
+      ["+ prices", { ...none, price: true }],
+      ["+ project tasks", { ...none, task: true }],
+      ["+ PDF attachment", { ...none, attach: true }],
+    ];
+    const out: { label: string; status: string; message?: string }[] = [];
+    setDiagnosis([]);
+    for (const [label, parts] of steps) {
+      try {
+        const [r] = await sendToSap.mutateAsync({ items: [item], postingDate: postingDate || null, check: true, attachPdf: true, parts });
+        out.push({ label, status: r?.status ?? "?", message: r?.message });
+      } catch (err) {
+        out.push({ label, status: "FAILED", message: apiErrorMessage(err) });
+      }
+      setDiagnosis([...out]);
+    }
+  };
 
   const openConfirm = async () => {
     try {
@@ -160,6 +186,7 @@ function PendingPostings() {
       });
       setLineTasks(initial);
       setCheckResults({});
+      setDiagnosis(null);
       setConfirm(plan);
     } catch (err) {
       toast({ title: "Could not prepare", description: apiErrorMessage(err), variant: "destructive" });
@@ -387,12 +414,28 @@ function PendingPostings() {
               })}
             </TableBody>
           </Table>
+          {diagnosis && (
+            <div className="rounded-md border p-3 text-sm space-y-1">
+              <p className="font-medium">Find the cause — {confirmItems()[0] ? confirm?.files.find((f) => f.documentId === confirmItems()[0].id)?.invoiceNumber : ""} (nothing saved)</p>
+              {diagnosis.map((d) => (
+                <div key={d.label} className="flex gap-2">
+                  <Badge variant={d.status === "OK" ? "secondary" : "destructive"}>{d.status}</Badge>
+                  <span>{d.label}</span>
+                  {d.message && <span className="text-muted-foreground truncate" title={d.message}>— {d.message}</span>}
+                </div>
+              ))}
+              {diagnosis.length < 5 && <p className="text-muted-foreground"><Loader2 className="inline h-3 w-3 animate-spin mr-1" />Checking...</p>}
+            </div>
+          )}
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={attachPdf} onCheckedChange={(v) => setAttachPdf(v === true)} />
             Attach the invoice PDF to each sales order
           </label>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setConfirm(null)} disabled={sendToSap.isPending}>Cancel</Button>
+            <Button variant="ghost" onClick={runDiagnose} disabled={sendToSap.isPending || confirmItems().length === 0}>
+              Find the cause
+            </Button>
             <Button variant="outline" onClick={runCheck} disabled={sendToSap.isPending || confirmItems().length === 0}>
               {sendToSap.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
               Check in SAP

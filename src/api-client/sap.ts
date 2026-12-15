@@ -298,6 +298,8 @@ export type SapDirectResult = {
   message?: string;
 };
 
+export type SapParts = { shipFrom: boolean; price: boolean; task: boolean; attach: boolean };
+
 export type SapDirectItem = { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number; projectTasks?: string[] };
 
 /**
@@ -312,19 +314,22 @@ export function useSendToSap() {
       postingDate,
       check = false,
       attachPdf = true,
+      parts,
       onProgress,
     }: {
       items: SapDirectItem[];
       postingDate: string | null;
       check?: boolean;
       attachPdf?: boolean;
+      /** check only: which parts to include ("Find the cause") */
+      parts?: SapParts;
       onProgress?: (done: number) => void;
     }) => {
       const all: SapDirectResult[] = [];
       for (const item of items) {
         const res = await customFetch<{ results: SapDirectResult[] }>("/api/sap/direct", {
           method: "POST",
-          body: JSON.stringify({ items: [item], postingDate, check, attachPdf }),
+          body: JSON.stringify({ items: [item], postingDate, check, attachPdf, parts }),
         });
         all.push(...res.results);
         onProgress?.(all.length);

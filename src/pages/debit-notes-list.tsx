@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Banknote, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Banknote, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { useListDebitNotes, useListClients, useDeleteDebitNote, type DebitNote } from "@/api-client";
 import { Button } from "@/components/ui/button";
@@ -212,7 +212,6 @@ export default function DebitNoteList() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">Search, sort and track payment status across all debit notes.</p>
         </div>
-        <Link href="/debit-notes/new"><Button className="gap-2 rounded-xl"><Plus className="h-4 w-4" />New Debit Note</Button></Link>
       </div>
 
       <CountTabs

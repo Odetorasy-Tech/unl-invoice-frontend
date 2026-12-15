@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -206,18 +207,27 @@ function GeneralSettings() {
   const { toast } = useToast();
   const [cc, setCc] = useState("");
   const [replyTo, setReplyTo] = useState("");
+  const [approvalRequired, setApprovalRequired] = useState(false);
+  const [approverEmail, setApproverEmail] = useState("");
 
   useEffect(() => {
     if (!data) return;
     setCc(data.generalCc.join(", "));
     setReplyTo(data.replyTo ?? "");
+    setApprovalRequired(!!data.approvalRequired);
+    setApproverEmail(data.defaultApproverEmail || "");
   }, [data]);
 
   if (isLoading) return <Skeleton className="h-40 w-full rounded-2xl" />;
 
   const save = async () => {
     try {
-      await update.mutateAsync({ generalCc: parseEmailList(cc), replyTo: replyTo.trim() || null });
+      await update.mutateAsync({
+        generalCc: parseEmailList(cc),
+        replyTo: replyTo.trim() || null,
+        approvalRequired,
+        defaultApproverEmail: approverEmail.trim(),
+      });
       toast({ title: "Email settings saved" });
     } catch (err) {
       toast({ title: "Not saved", description: apiErrorMessage(err), variant: "destructive" });
@@ -252,6 +262,22 @@ function GeneralSettings() {
           onChange={(e) => setReplyTo(e.target.value)}
           placeholder="Where client replies should go, if not the sending mailbox"
         />
+      </div>
+      <div className="space-y-3 rounded-md border p-3">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Label>Supervisor approval for client emails</Label>
+            <p className="text-xs text-muted-foreground">
+              When on, client emails first go to the supervisor as "Send for approval"; after they approve
+              (by reply or in person), send them from the Approvals page. Approvers and admins can still send straight away.
+            </p>
+          </div>
+          <Switch checked={approvalRequired} onCheckedChange={setApprovalRequired} />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Supervisor's email (filled in automatically)</Label>
+          <Input className="max-w-sm" type="email" value={approverEmail} onChange={(e) => setApproverEmail(e.target.value)} placeholder="supervisor@company.com" />
+        </div>
       </div>
       <Button onClick={save} disabled={update.isPending}>
         {update.isPending ? "Saving..." : "Save"}

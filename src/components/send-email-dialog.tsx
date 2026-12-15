@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Mail, Paperclip, Loader2, X } from "lucide-react";
+import { Mail, Paperclip, Loader2, X, ShieldCheck } from "lucide-react";
 import {
   apiErrorMessage,
   parseEmailList,
   useEmailDraft,
+  useEmailSettings,
+  useHasRole,
   useListUsers,
+  useRequestApproval,
   useSendDocumentEmail,
   type EmailMode,
   type EmailTarget,
@@ -60,6 +63,16 @@ export function SendEmailDialog({
   const draft = useEmailDraft(target, mode, open);
   const send = useSendDocumentEmail(target);
   const { data: users = [] } = useListUsers();
+  const requestApproval = useRequestApproval(target);
+  const { data: emailSettings } = useEmailSettings();
+  const isApprover = useHasRole("APPROVER");
+  const approvalRequired = !!emailSettings?.approvalRequired;
+  const [approverEmail, setApproverEmail] = useState("");
+  const [approvalNote, setApprovalNote] = useState("");
+  useEffect(() => {
+    if (open && !approverEmail && emailSettings?.defaultApproverEmail) setApproverEmail(emailSettings.defaultApproverEmail);
+  }, [open, approverEmail, emailSettings?.defaultApproverEmail]);
+  const canSendDirect = mode === "internal" || !approvalRequired || isApprover;
 
   const [toText, setToText] = useState("");
   const [ccText, setCcText] = useState("");
@@ -112,6 +125,28 @@ export function SendEmailDialog({
       onOpenChange(false);
     } catch (err) {
       toast({ title: "Email not sent", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const handleRequestApproval = async () => {
+    try {
+      const res = await requestApproval.mutateAsync({
+        approverEmail: approverEmail.trim(),
+        to: parseEmailList(toText),
+        cc: parseEmailList(ccText),
+        subject,
+        body,
+        markAsSent: allowMarkAsSent && markAsSent,
+        note: approvalNote,
+      });
+      toast({
+        title: "Sent for approval",
+        description: `${res.approver?.name ?? approverEmail} has the PDFs. When they approve, open Approvals and click "Approved - send to client".`,
+      });
+      setApprovalNote("");
+      onOpenChange(false);
+    } catch (err) {
+      toast({ title: "Not sent for approval", description: apiErrorMessage(err), variant: "destructive" });
     }
   };
 
@@ -251,11 +286,46 @@ export function SendEmailDialog({
           </div>
         )}
 
+        {mode === "client" && !draft.isLoading && !draft.isError && (
+          <div className="rounded-md border p-3 space-y-2">
+            <p className="text-sm font-medium flex items-center gap-1">
+              <ShieldCheck className="h-4 w-4" /> Approval {approvalRequired ? "(required)" : "(optional)"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Your supervisor gets the PDF package by email first; their reply comes to you. Once they approve,
+              go to Approvals and click "Approved - send to client" (you can tick many at once).
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input
+                type="email"
+                list="approver-suggestions"
+                placeholder="Supervisor's email"
+                value={approverEmail}
+                onChange={(e) => setApproverEmail(e.target.value)}
+              />
+              <datalist id="approver-suggestions">
+                {users.map((u) => <option key={u.id} value={u.email}>{userDisplayName(u)}</option>)}
+              </datalist>
+              <Input placeholder="Note to supervisor (optional)" value={approvalNote} onChange={(e) => setApprovalNote(e.target.value)} />
+            </div>
+          </div>
+        )}
+
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={send.isPending}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={send.isPending || requestApproval.isPending}>
             Cancel
           </Button>
-          <Button
+          {mode === "client" && (
+            <Button
+              variant={canSendDirect ? "outline" : "default"}
+              onClick={handleRequestApproval}
+              disabled={requestApproval.isPending || draft.isLoading || !approverEmail.trim() || parseEmailList(toText).length === 0 || !subject.trim()}
+            >
+              {requestApproval.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+              Send for approval
+            </Button>
+          )}
+          {canSendDirect && <Button
             onClick={handleSend}
             disabled={send.isPending || draft.isLoading || recipientCount === 0 || !subject.trim()}
           >
@@ -265,10 +335,10 @@ export function SendEmailDialog({
               </>
             ) : (
               <>
-                <Mail className="mr-2 h-4 w-4" /> Send
+                <Mail className="mr-2 h-4 w-4" /> {mode === "client" ? "Send to client now" : "Send"}
               </>
             )}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

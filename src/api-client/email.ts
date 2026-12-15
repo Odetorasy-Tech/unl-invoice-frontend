@@ -35,6 +35,9 @@ export type EmailSettings = {
   replyTo: string | null;
   provider?: EmailProvider | "";
   fallbackProvider?: EmailProvider | "";
+  approvalRequired?: boolean;
+  defaultApproverUserId?: string | null;
+  defaultApproverEmail?: string;
   defaultProvider?: EmailProvider;
   providers?: { value: EmailProvider; label: string; configured: boolean }[];
 };
@@ -246,4 +249,117 @@ export function parseEmailList(text: string): string[] {
 export function apiErrorMessage(err: unknown, fallback = "Something went wrong"): string {
   const data = (err as { data?: { error?: string } } | null)?.data;
   return data?.error || (err instanceof Error ? err.message : fallback);
+}
+
+
+// ── Supervisor approval ──────────────────────────────────────────────────
+type PersonRef = { id: string; name: string; email: string } | null;
+
+export type EmailApproval = {
+  id: number;
+  documentType: EmailDocumentType;
+  bundleKey: string;
+  documentIds: number[];
+  clientId: number;
+  clientName: string | null;
+  clientCode: string | null;
+  summary: string;
+  requestedBy: PersonRef;
+  approver: PersonRef;
+  to: string[];
+  cc: string[];
+  subject: string;
+  body: string;
+  markAsSent: boolean;
+  requestNote: string;
+  status: "PENDING" | "SENT" | "REJECTED" | "FAILED";
+  decisionNote: string;
+  decidedBy: PersonRef;
+  decidedAt: string | null;
+  error: string;
+  createdAt: string;
+  attachments?: { filename: string; supportingDocuments: string[] }[];
+  canDecide?: boolean;
+};
+
+export function useRequestApproval(target: EmailTarget) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: {
+      approverEmail: string;
+      approverName?: string;
+      to: string[];
+      cc: string[];
+      subject: string;
+      body: string;
+      markAsSent: boolean;
+      note?: string;
+    }) =>
+      customFetch<EmailApproval>(`${emailPath(target)}/request-approval`, {
+        method: "POST",
+        body: JSON.stringify({
+          ...data,
+          useEffectiveQuantityOnly: target.kind === "wcc" ? !!target.useEffectiveQuantityOnly : false,
+        }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["approvals"] }),
+  });
+}
+
+export function useApprovals(f: { status?: string; mine?: boolean }) {
+  const p = new URLSearchParams({ status: f.status ?? "PENDING" });
+  if (f.mine) p.set("mine", "1");
+  return useQuery({
+    queryKey: ["approvals", f],
+    queryFn: () => customFetch<EmailApproval[]>(`/api/approvals?${p.toString()}`),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useApproval(id: number | null) {
+  return useQuery({
+    queryKey: ["approvals", "item", id],
+    queryFn: () => customFetch<EmailApproval>(`/api/approvals/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useApprove() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: number; data: { to?: string[]; cc?: string[]; subject?: string; body?: string; note?: string } }) =>
+      customFetch<EmailApproval>(`/api/approvals/${id}/approve`, { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export type ApproveManyResult = { id: number; status: "SENT" | "FAILED"; summary?: string; error?: string };
+
+/** "Approved - send to client" for many at once (4 per request). */
+export function useApproveMany() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ids, onProgress }: { ids: number[]; onProgress?: (done: number) => void }) => {
+      const all: ApproveManyResult[] = [];
+      for (let i = 0; i < ids.length; i += 4) {
+        const res = await customFetch<{ results: ApproveManyResult[] }>("/api/approvals/send", {
+          method: "POST",
+          body: JSON.stringify({ ids: ids.slice(i, i + 4) }),
+        });
+        all.push(...res.results);
+        onProgress?.(all.length);
+      }
+      return all;
+    },
+    onSettled: () => qc.invalidateQueries(),
+  });
+}
+
+export function useReject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, note }: { id: number; note: string }) =>
+      customFetch<EmailApproval>(`/api/approvals/${id}/reject`, { method: "POST", body: JSON.stringify({ note }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["approvals"] }),
+  });
 }

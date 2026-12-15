@@ -52,6 +52,7 @@ export type UserListItem = {
   firstName?: string | null;
   lastName?: string | null;
   position?: string | null;
+  role?: "VIEWER" | "PREPARER" | "APPROVER" | "ADMIN";
 };
 
 // GET /auth/users

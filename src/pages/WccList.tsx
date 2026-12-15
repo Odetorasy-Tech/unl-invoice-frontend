@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { ClipboardCheck, Pencil, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ClipboardCheck, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { useListWccs, useListClients, useDeleteWcc, type Wcc } from "@/api-client";
 import { Button } from "@/components/ui/button";
@@ -246,7 +246,6 @@ export default function WccList() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">Search, sort and track WCCs, and turn their lines into invoices.</p>
         </div>
-        <Link href="/wcc/new"><Button className="gap-2 rounded-xl"><Plus className="h-4 w-4" />New WCC</Button></Link>
       </div>
 
       <CountTabs

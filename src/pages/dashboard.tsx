@@ -20,7 +20,6 @@ import {
   FileText,
   Layers3,
   MapPin,
-  Plus,
   Receipt,
   RefreshCw,
   Wallet,
@@ -315,12 +314,6 @@ export default function Dashboard() {
             <RefreshCw className="h-3.5 w-3.5 mr-2" />
             Refresh
           </Button>
-          <Link href="/invoices/new">
-            <Button size="sm" className="rounded-xl">
-              <Plus className="h-3.5 w-3.5 mr-2" />
-              Create invoice
-            </Button>
-          </Link>
         </div>
       </div>
 

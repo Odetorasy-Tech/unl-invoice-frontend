@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { format, parseISO } from "date-fns";
-import { Layers, Plus, Search } from "lucide-react";
+import { Layers, Search } from "lucide-react";
 
 import { useListLocationInvoices, type LocationInvoice } from "@/api-client";
 import { Button } from "@/components/ui/button";
@@ -46,12 +46,6 @@ export default function LocationInvoiceList() {
               className="pl-9"
             />
           </div>
-          <Link href="/location-invoices/new">
-            <Button className="gap-2">
-              <Plus className="h-4 w-4" />
-              New Location Invoice
-            </Button>
-          </Link>
         </div>
       </div>
 

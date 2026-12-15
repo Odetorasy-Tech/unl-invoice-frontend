@@ -20,6 +20,8 @@ import {
   type LucideIcon,
   Landmark,
   TrendingUp,
+  Upload,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -35,7 +37,8 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { useTheme } from "./theme-provider";
 import { useAuth } from "@/hooks/use-auth";
-import { useLogout } from "@/api-client";
+import { useHasRole, useLogout } from "@/api-client";
+import { BulkInvoiceDialog } from "./bulk-invoice-dialog";
 
 interface NavItem {
   href: string;
@@ -51,6 +54,7 @@ const MAIN_MENU: NavItem[] = [
   { href: "/debit-notes", label: "Debit Notes", icon: ReceiptText },
   { href: "/tracking", label: "Tracking", icon: Activity },
   { href: "/postings", label: "Postings & Payments", icon: Landmark },
+  { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/reports", label: "Reports", icon: TrendingUp },
   { href: "/wcc", label: "WCC", icon: ClipboardCheck },
 ];
@@ -60,12 +64,45 @@ const OTHERS: NavItem[] = [
   { href: "/profile", label: "My Profile", icon: User },
 ];
 
-const CREATE_ITEMS = [
+// The ONLY place new documents are started from (header button on desktop,
+// round + button on phones). Lists and detail pages have no create buttons.
+const CREATE_ITEMS: { href: string; label: string; description: string; icon: LucideIcon; action?: "bulk" }[] = [
   { href: "/invoices/new", label: "Normal invoice", description: "Standard invoice", icon: FileText },
+  { href: "#bulk", label: "Bulk invoices", description: "Many invoices from an Excel sheet", icon: Upload, action: "bulk" },
   { href: "/location-invoices/new", label: "Location invoice", description: "Invoice by location", icon: MapPin },
   { href: "/reimbursable/new", label: "Reimbursable", description: "Create a reimbursable", icon: Banknote },
   { href: "/debit-notes/new", label: "Debit note", description: "Create a debit note", icon: ReceiptText },
+  { href: "/wcc/new", label: "WCC", description: "Work completion certificate", icon: ClipboardCheck },
 ];
+
+function CreateItems({ onBulk, padding }: { onBulk: () => void; padding: string }) {
+  return (
+    <>
+      {CREATE_ITEMS.map((item) => {
+        const inner = (
+          <>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+              <item.icon className="h-4 w-4 text-primary" />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-medium">{item.label}</span>
+              <span className="text-xs text-muted-foreground">{item.description}</span>
+            </span>
+          </>
+        );
+        return item.action === "bulk" ? (
+          <DropdownMenuItem key={item.href} className={cn("cursor-pointer gap-3", padding)} onSelect={onBulk}>
+            {inner}
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem key={item.href} asChild className={cn("cursor-pointer gap-3", padding)}>
+            <Link href={item.href}>{inner}</Link>
+          </DropdownMenuItem>
+        );
+      })}
+    </>
+  );
+}
 
 function titleFor(location: string): string {
   if (location === "/" || location === "/dashboard") return "Dashboard";
@@ -78,6 +115,7 @@ function titleFor(location: string): string {
   if (location === "/tracking") return "Tracking";
   if (location === "/postings") return "Postings & Payments";
   if (location === "/reports") return "Reports";
+  if (location.startsWith("/approvals")) return "Approvals";
   if (location === "/wcc") return "WCC";
   if (location.startsWith("/wcc/")) return "WCC details";
   if (location.startsWith("/location-invoices")) return "Location invoice";
@@ -185,7 +223,7 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
   );
 }
 
-function CreateMenu({ compact }: { compact?: boolean }) {
+function CreateMenu({ compact, onBulk }: { compact?: boolean; onBulk: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -197,19 +235,7 @@ function CreateMenu({ compact }: { compact?: boolean }) {
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel>Create new</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {CREATE_ITEMS.map((item) => (
-          <DropdownMenuItem key={item.href} asChild className="cursor-pointer gap-3 py-2.5">
-            <Link href={item.href}>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                <item.icon className="h-4 w-4 text-primary" />
-              </span>
-              <span className="flex min-w-0 flex-col">
-                <span className="font-medium">{item.label}</span>
-                <span className="text-xs text-muted-foreground">{item.description}</span>
-              </span>
-            </Link>
-          </DropdownMenuItem>
-        ))}
+        <CreateItems onBulk={onBulk} padding="py-2.5" />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -217,6 +243,8 @@ function CreateMenu({ compact }: { compact?: boolean }) {
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
+  const canCreate = useHasRole("PREPARER");
+  const [bulkOpen, setBulkOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const { user } = useAuth();
   const logout = useLogout();
@@ -284,6 +312,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-[100dvh] w-full bg-shell text-foreground">
+      <BulkInvoiceDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       {/* Desktop sidebar (xl and up) */}
       <aside
         className={cn(
@@ -361,9 +390,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-              <div className="hidden md:block">
-                <CreateMenu />
-              </div>
+              {canCreate && (
+                <div className="hidden md:block">
+                  <CreateMenu onBulk={() => setBulkOpen(true)} />
+                </div>
+              )}
               {ThemeToggle}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -416,7 +447,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           className="fixed inset-x-0 bottom-0 z-40 flex items-stretch border-t bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur md:hidden"
         >
           {bottomItems.map(bottomLink)}
-          <div className="flex flex-1 items-center justify-center">
+          {canCreate && <div className="flex flex-1 items-center justify-center">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -430,22 +461,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <DropdownMenuContent align="center" side="top" sideOffset={12} className="w-64">
                 <DropdownMenuLabel>Create new</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {CREATE_ITEMS.map((item) => (
-                  <DropdownMenuItem key={item.href} asChild className="cursor-pointer gap-3 py-3">
-                    <Link href={item.href}>
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                        <item.icon className="h-4 w-4 text-primary" />
-                      </span>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="font-medium">{item.label}</span>
-                        <span className="text-xs text-muted-foreground">{item.description}</span>
-                      </span>
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
+                <CreateItems onBulk={() => setBulkOpen(true)} padding="py-3" />
               </DropdownMenuContent>
             </DropdownMenu>
-          </div>
+          </div>}
           {bottomItemsRight.map(bottomLink)}
           <button
             type="button"

@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
-import { Link, useLocation } from "wouter";
-import { ArrowUpRight, CircleDollarSign, Copy as CopyIcon, FileText, MapPin, Plus, ReceiptText, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+import { useLocation } from "wouter";
+import { ArrowUpRight, CircleDollarSign, Copy as CopyIcon, FileText, MapPin, ReceiptText, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import {
   useListInvoices, useListLocationInvoices, useListDebitNotes, useGetInvoiceSummary, useListClients,
@@ -14,8 +14,6 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { BulkInvoiceDialog } from "@/components/bulk-invoice-dialog";
-import { useHasRole } from "@/api-client";
 
 import { useListView } from "@/hooks/use-list-view";
 import { ActiveFilters, CountTabs, EmptyState, Highlight, ListPagination, ResultSummary, SearchBox, SortHeader, ariaSortFor, type FilterChip } from "@/components/list/ListParts";
@@ -172,8 +170,6 @@ const DocRow = memo(function DocRow({
 });
 
 export default function Invoices() {
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const canPrepare = useHasRole("PREPARER");
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
@@ -353,13 +349,6 @@ export default function Invoices() {
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">Invoices</h1>
           <p className="mt-1 hidden text-sm text-muted-foreground sm:block">Invoices, location invoices, reimbursables and debit notes in one register — newest first.</p>
         </div>
-        <div className="hidden gap-2 md:flex">
-          {canPrepare && (
-            <Button variant="outline" className="gap-2 rounded-xl" onClick={() => setBulkOpen(true)}><Upload className="h-4 w-4" />Bulk create</Button>
-          )}
-          <Button asChild className="gap-2 rounded-xl"><Link href="/invoices/new"><Plus className="h-4 w-4" />Create invoice</Link></Button>
-        </div>
-        <BulkInvoiceDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       </div>
 
       {/* KPI cards */}

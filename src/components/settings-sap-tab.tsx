@@ -6,9 +6,6 @@ import {
   useDeleteSapSalesUnit,
   useSapCatalog,
   useSaveSapProduct,
-  useSaveSapProjectTask,
-  useDeleteSapProjectTask,
-  type SapProjectTask,
   useSaveSapSalesUnit,
   type SapCategory,
   type SapProduct,
@@ -61,100 +58,6 @@ const ITEM_TYPES = [
   "Service - time and material (project)",
   "Expense - fixed price without actuals",
 ];
-
-function TaskSelect({ value, onChange, tasks }: { value: string; onChange: (v: string) => void; tasks: SapProjectTask[] }) {
-  const options = tasks.filter((t) => t.active);
-  const known = options.some((t) => t.code === value);
-  return (
-    <Select value={value || NONE} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
-      <SelectTrigger><SelectValue /></SelectTrigger>
-      <SelectContent>
-        <SelectItem value={NONE}>No project task</SelectItem>
-        {options.map((t) => (
-          <SelectItem key={t.id} value={t.code}>{t.name} ({t.code})</SelectItem>
-        ))}
-        {value && !known && <SelectItem value={value}>{value} (not in the list)</SelectItem>}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function ProjectTasks() {
-  const { data, isLoading } = useSapCatalog();
-  const save = useSaveSapProjectTask();
-  const del = useDeleteSapProjectTask();
-  const { toast } = useToast();
-  const [form, setForm] = useState<{ id?: number; code: string; name: string; active: boolean } | null>(null);
-  if (isLoading || !data) return null;
-
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
-    try {
-      await fn();
-      toast({ title: ok });
-      setForm(null);
-    } catch (err) {
-      toast({ title: "Not saved", description: apiErrorMessage(err), variant: "destructive" });
-    }
-  };
-
-  return (
-    <div className="bg-card border rounded-2xl overflow-hidden">
-      <div className="p-4 border-b flex items-center justify-between">
-        <div>
-          <h3 className="font-semibold">Project tasks</h3>
-          <p className="text-xs text-muted-foreground">
-            The task ID must match SAP exactly. Pick which task each client's product goes to under Clients in SAP.
-          </p>
-        </div>
-        <Button size="sm" variant="outline" onClick={() => setForm({ code: "", name: "", active: true })}>Add</Button>
-      </div>
-      <Table>
-        <TableHeader>
-          <TableRow><TableHead>Task ID</TableHead><TableHead>Name</TableHead><TableHead /></TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.projectTasks.length === 0 && (
-            <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground py-6">No project tasks yet.</TableCell></TableRow>
-          )}
-          {data.projectTasks.map((t) => (
-            <TableRow key={t.id} className="cursor-pointer" onClick={() => setForm({ id: t.id, code: t.code, name: t.name, active: t.active })}>
-              <TableCell className="font-mono">{t.code}</TableCell>
-              <TableCell>{t.name}</TableCell>
-              <TableCell className="text-right">{!t.active && <Badge variant="outline">Not in use</Badge>}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-
-      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{form?.id ? "Edit project task" : "Add project task"}</DialogTitle></DialogHeader>
-          {form && (
-            <div className="grid gap-3">
-              <div className="space-y-1"><Label className="text-xs">Task ID (as in SAP)</Label>
-                <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} placeholder="UNL-SPDCDRILL-2020" maxLength={24} /></div>
-              <div className="space-y-1"><Label className="text-xs">Name</Label>
-                <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="SPDC Land Rig Drilling Project" /></div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v === true })} />
-                In use
-              </label>
-            </div>
-          )}
-          <DialogFooter>
-            {form?.id && (
-              <Button variant="ghost" className="text-destructive mr-auto" onClick={() => run(() => del.mutateAsync(form.id!), "Deleted")}>Delete</Button>
-            )}
-            <Button
-              disabled={!form?.code.trim() || !form?.name.trim() || save.isPending}
-              onClick={() => form && run(() => save.mutateAsync({ id: form.id, data: { code: form.code, name: form.name, active: form.active } }), "Saved")}
-            >Save</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
 
 function ProductSelect({
   value, onChange, category, products, allowGlobal,
@@ -358,7 +261,7 @@ function GlobalDefaults() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1"><Label className="text-xs">Ship-from</Label>
           <Input value={form.shipFrom} onChange={(e) => setForm({ ...form, shipFrom: e.target.value })} placeholder="UN1000" /></div>
-        <div className="space-y-1"><Label className="text-xs">Item type (every line)</Label>
+        <div className="space-y-1"><Label className="text-xs">Item type (upload files only)</Label>
           <Select value={form.itemType} onValueChange={(v) => setForm({ ...form, itemType: v })}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -380,7 +283,6 @@ function GlobalDefaults() {
 function ClientConfigs() {
   const { data = [], isLoading } = useSapClientConfigs();
   const { data: catalog } = useSapCatalog();
-  const { data: globals } = useSapSettings();
   const update = useUpdateSapClientConfig();
   const { toast } = useToast();
   const [editing, setEditing] = useState<{ clientId: number; label: string } | null>(null);
@@ -388,20 +290,7 @@ function ClientConfigs() {
 
   if (isLoading) return <Skeleton className="h-64 w-full rounded-2xl" />;
   const products = catalog?.products ?? [];
-  const tasks = catalog?.projectTasks ?? [];
   const unitOf = (code: string) => products.find((p) => p.code === code)?.salesUnitName;
-  const productName = (code: string) => products.find((p) => p.code === code)?.name ?? "";
-  // every product this client's invoices can use (its own, or the default for location invoices)
-  const usedProducts = (f: SapClientConfig) => {
-    const codes = PRODUCT_FIELDS.map(([key]) => {
-      const own = f[key] ?? "";
-      const isLocation = key.startsWith("catering") || key.startsWith("rigRate");
-      return own || (isLocation ? ((globals as Record<string, string> | undefined)?.[key] ?? "") : "");
-    });
-    return [...new Set(codes.filter(Boolean))];
-  };
-  const setTask = (code: string, task: string) =>
-    setForm({ ...form, projectTasks: { ...(form.projectTasks ?? {}), [code]: task } });
 
   const open = (row: (typeof data)[number]) => {
     setForm({ ...EMPTY_CLIENT, ...(row.config ?? {}) });
@@ -432,7 +321,6 @@ function ClientConfigs() {
             <TableHead>Account</TableHead>
             <TableHead>Sales unit</TableHead>
             <TableHead>Products</TableHead>
-            <TableHead>Project tasks</TableHead>
             <TableHead />
           </TableRow>
         </TableHeader>
@@ -447,9 +335,6 @@ function ClientConfigs() {
                   ? [row.config.mainProduct, row.config.markupProduct, row.config.noMarkupProduct, row.config.rigRateProductUsd, row.config.cateringProductUsd]
                       .filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ") || "Defaults"
                   : "—"}
-              </TableCell>
-              <TableCell className="text-xs">
-                {[...new Set(Object.values(row.config?.projectTasks ?? {}).filter(Boolean))].join(", ") || "—"}
               </TableCell>
               <TableCell><Button variant="outline" size="sm" onClick={() => open(row)}>Edit</Button></TableCell>
             </TableRow>
@@ -476,21 +361,6 @@ function ClientConfigs() {
                 <ProductSelect value={form[key] ?? ""} onChange={(v) => setForm({ ...form, [key]: v })} category={cat} products={products}
                   allowGlobal={key.startsWith("catering") || key.startsWith("rigRate")} />
                 <p className="text-[11px] text-muted-foreground">{hint}</p>
-              </div>
-            ))}
-          </div>
-          <div className="space-y-2 border-t pt-3">
-            <div>
-              <Label className="text-sm font-semibold">Project tasks</Label>
-              <p className="text-[11px] text-muted-foreground">
-                Which SAP project task each product's line goes to for this client. You can still change it before sending.
-              </p>
-            </div>
-            {usedProducts(form).length === 0 && <p className="text-xs text-muted-foreground">Pick the products above first.</p>}
-            {usedProducts(form).map((code) => (
-              <div key={code} className="grid grid-cols-[1fr_1.4fr] items-center gap-3">
-                <span className="text-sm"><span className="font-mono">{code}</span> <span className="text-muted-foreground">{productName(code)}</span></span>
-                <TaskSelect value={form.projectTasks?.[code] ?? ""} onChange={(v) => setTask(code, v)} tasks={tasks} />
               </div>
             ))}
           </div>
@@ -583,7 +453,6 @@ export function SapTab() {
     <div className="space-y-6">
       <SapConnectionCard />
       <Catalog />
-      <ProjectTasks />
       <GlobalDefaults />
       <ClientConfigs />
     </div>

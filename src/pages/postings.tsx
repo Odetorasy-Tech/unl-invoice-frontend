@@ -16,7 +16,6 @@ import {
   useSapBatches,
   useSapPreview,
   useSapConnection,
-  useSapCatalog,
   useSendToSap,
   type SapDirectResult,
   type PendingPostingRow,
@@ -141,33 +140,28 @@ function PendingPostings() {
   const markPosted = useMarkPosted();
   const { data: sapConn } = useSapConnection();
   const sendToSap = useSendToSap();
-  const { data: catalog } = useSapCatalog();
   const [sendDone, setSendDone] = useState(0);
   const [sendResults, setSendResults] = useState<SapDirectResult[] | null>(null);
-  // Send to SAP: confirm screen with each line's amount and project task (tasks can be changed here)
+  // Send to SAP: confirm screen with each line's amount, check in SAP, then send
   const [confirm, setConfirm] = useState<SapPreview | null>(null);
-  const [lineTasks, setLineTasks] = useState<Record<string, string[]>>({});
   const [attachPdf, setAttachPdf] = useState(true);
   const [checkResults, setCheckResults] = useState<Record<string, SapDirectResult>>({});
-  const tasks = (catalog?.projectTasks ?? []).filter((t) => t.active);
   const [diagnosis, setDiagnosis] = useState<{ label: string; status: string; message?: string }[] | null>(null);
 
   // Find the cause: check the first invoice again with one part at a time (SAP saves nothing)
   const runDiagnose = async () => {
     const item = confirmItems()[0];
     if (!item) return;
-    const none = { shipFrom: false, price: false, task: false, attach: false };
-    const all = { shipFrom: true, price: true, task: true, attach: true };
+    const none = { shipFrom: false, price: false, attach: false };
+    const all = { shipFrom: true, price: true, attach: true };
     const steps: [string, typeof none][] = [
-      ["Basic order (no ship-from, prices, tasks or PDF)", none],
+      ["Basic order (no ship-from, prices or PDF)", none],
       ["+ ship-from", { ...none, shipFrom: true }],
       ["+ prices", { ...none, price: true }],
-      ["+ project tasks", { ...none, task: true }],
       ["+ PDF attachment", { ...none, attach: true }],
       ["Everything together", all],
       ["Everything except ship-from", { ...all, shipFrom: false }],
       ["Everything except prices", { ...all, price: false }],
-      ["Everything except project tasks", { ...all, task: false }],
       ["Everything except PDF", { ...all, attach: false }],
     ];
     const out: { label: string; status: string; message?: string }[] = [];
@@ -186,11 +180,6 @@ function PendingPostings() {
   const openConfirm = async () => {
     try {
       const plan = await previewMut.mutateAsync({ items: refs, postingDate: postingDate || null });
-      const initial: Record<string, string[]> = {};
-      plan.files.forEach((f) => {
-        initial[`${f.documentType}:${f.documentId}`] = (f.salesOrder?.items ?? []).map((i) => i.projectTask ?? "");
-      });
-      setLineTasks(initial);
       setCheckResults({});
       setDiagnosis(null);
       setConfirm(plan);
@@ -202,7 +191,7 @@ function PendingPostings() {
   const confirmItems = () =>
     (confirm?.files ?? [])
       .filter((f) => f.problems.length === 0)
-      .map((f) => ({ documentType: f.documentType, id: f.documentId, projectTasks: lineTasks[`${f.documentType}:${f.documentId}`] ?? [] }));
+      .map((f) => ({ documentType: f.documentType, id: f.documentId }));
 
   const runCheck = async () => {
     const items = confirmItems();
@@ -343,13 +332,13 @@ function PendingPostings() {
         </Button>
       </div>
 
-      {/* Send to SAP: confirm amounts and project tasks, check, then send */}
+      {/* Send to SAP: confirm amounts, check, then send */}
       <Dialog open={!!confirm} onOpenChange={(o) => !o && !sendToSap.isPending && setConfirm(null)}>
         <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Send to SAP — confirm</DialogTitle>
             <DialogDescription>
-              Check each line's amount (before VAT) and project task. Change a task here if needed. "Check in SAP" saves nothing.
+              Check each line's amount (before VAT). "Check in SAP" saves nothing.
             </DialogDescription>
           </DialogHeader>
           <Table>
@@ -358,7 +347,6 @@ function PendingPostings() {
                 <TableHead>Invoice</TableHead>
                 <TableHead>Product</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
-                <TableHead className="w-[300px]">Project task</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -370,7 +358,7 @@ function PendingPostings() {
                   return (
                     <TableRow key={key}>
                       <TableCell className="font-medium">{f.invoiceNumber}</TableCell>
-                      <TableCell colSpan={3} className="text-destructive text-sm">
+                      <TableCell colSpan={2} className="text-destructive text-sm">
                         <AlertTriangle className="inline h-4 w-4 mr-1" />
                         {f.problems.join("; ")} — will be skipped
                       </TableCell>
@@ -397,24 +385,6 @@ function PendingPostings() {
                     <TableCell className="text-right whitespace-nowrap">
                       {line.amount == null ? "—" : `${f.salesOrder!.currency} ${money(line.amount)}`}
                     </TableCell>
-                    <TableCell>
-                      <Select
-                        value={lineTasks[key]?.[n] || "__none__"}
-                        onValueChange={(v) =>
-                          setLineTasks((t) => {
-                            const next = [...(t[key] ?? lines.map(() => ""))];
-                            next[n] = v === "__none__" ? "" : v;
-                            return { ...t, [key]: next };
-                          })
-                        }
-                      >
-                        <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="__none__">No project task</SelectItem>
-                          {tasks.map((t) => <SelectItem key={t.id} value={t.code}>{t.name} ({t.code})</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </TableCell>
                   </TableRow>
                 ));
               })}
@@ -434,7 +404,7 @@ function PendingPostings() {
                   )}
                 </div>
               ))}
-              {diagnosis.length < 10 && <p className="text-muted-foreground"><Loader2 className="inline h-3 w-3 animate-spin mr-1" />Checking...</p>}
+              {diagnosis.length < 8 && <p className="text-muted-foreground"><Loader2 className="inline h-3 w-3 animate-spin mr-1" />Checking...</p>}
             </div>
           )}
           <label className="flex items-center gap-2 text-sm">

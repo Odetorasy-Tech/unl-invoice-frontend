@@ -114,7 +114,7 @@ export type SapPreview = {
       externalReference: string;
       currency: string;
       postingDate: string;
-      items: { productId: string; quantity: number; itemType: string; amount: number | null; projectTask: string }[];
+      items: { productId: string; quantity: number; itemType: string; amount: number | null }[];
     };
     warnings?: string[];
   }[];
@@ -298,7 +298,7 @@ export type SapDirectResult = {
   message?: string;
 };
 
-export type SapParts = { shipFrom: boolean; price: boolean; task: boolean; attach: boolean };
+export type SapParts = { shipFrom: boolean; price: boolean; attach: boolean };
 
 export type SapDirectItem = { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number; projectTasks?: string[] };
 

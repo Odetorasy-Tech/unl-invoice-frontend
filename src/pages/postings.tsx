@@ -460,8 +460,9 @@ function SapBatches() {
         <CardHeader><CardTitle className="text-base">Import SAP results</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            After uploading with the SAP add-in, save the files (SAP writes the new Sales Order ID into each) and drop
-            them here — individual .xlsx files or one .zip. Matching invoices get their SAP number and are marked posted.
+            Drop SAP's sales order list here: in SAP open Sales Orders, All Orders, then Export to Excel. Upload files
+            saved after the SAP add-in (or a .zip of them) also work. Matching invoices get their SAP number and are
+            marked posted. A number already in the app is never changed.
           </p>
           <label className="inline-flex">
             <input
@@ -491,7 +492,7 @@ function SapBatches() {
                     <TableCell>{r.invoiceNumber ?? "—"}</TableCell>
                     <TableCell>{r.salesOrderId ?? "—"}</TableCell>
                     <TableCell>
-                      <Badge variant={r.status === "posted" ? "default" : "secondary"}>{r.status}</Badge>
+                      <Badge variant={r.status === "posted" ? "default" : r.status.startsWith("check") ? "destructive" : "secondary"}>{r.status}</Badge>
                     </TableCell>
                   </TableRow>
                 ))}

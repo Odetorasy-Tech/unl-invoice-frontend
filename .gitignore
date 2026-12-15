@@ -4,4 +4,3 @@ dist/
 .env.local
 .wrangler
 .tsbuildinfo
-*.zip

@@ -202,6 +202,7 @@ export type SapSettings = {
   shipFrom: string;
   itemType: string;
   locationSalesUnit: string;
+  rigRateSalesUnit: string;
   cateringProductUsd: string;
   cateringProductNgn: string;
   rigRateProductUsd: string;
@@ -215,6 +216,7 @@ export type SapClientConfig = {
   markupProduct: string;
   noMarkupProduct: string;
   locationSalesUnit: string;
+  rigRateSalesUnit: string;
   cateringProductUsd: string;
   cateringProductNgn: string;
   rigRateProductUsd: string;
@@ -305,7 +307,7 @@ export function useSendToSap() {
       onProgress,
     }: {
       items: { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number }[];
-      postingDate: string;
+      postingDate: string | null;
       onProgress?: (done: number) => void;
     }) => {
       const all: SapDirectResult[] = [];
@@ -324,5 +326,74 @@ export function useSendToSap() {
       qc.invalidateQueries({ queryKey: ["pending-postings"] });
       qc.invalidateQueries({ queryKey: ["sap-connection"] });
     },
+  });
+}
+
+// ── SAP catalog: sales units (project types) and products ────────────────
+export type SapCategory = "RIG_RATE" | "CATERING" | "REIMBURSABLE" | "MARKUP" | "SERVICE";
+export type SapSalesUnit = { id: number; code: string; name: string; active: boolean };
+export type SapProduct = {
+  id: number;
+  code: string;
+  name: string;
+  salesUnitId: number;
+  salesUnitCode: string;
+  salesUnitName: string;
+  categories: SapCategory[];
+  active: boolean;
+};
+export type SapCatalog = {
+  categories: { code: SapCategory; name: string }[];
+  salesUnits: SapSalesUnit[];
+  products: SapProduct[];
+};
+
+export function useSapCatalog() {
+  return useQuery({ queryKey: ["sap-catalog"], queryFn: () => customFetch<SapCatalog>("/api/sap/catalog") });
+}
+
+export function useSaveSapSalesUnit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id?: number; data: { code: string; name: string; active?: boolean } }) =>
+      customFetch<SapSalesUnit>(id ? `/api/sap/sales-units/${id}` : "/api/sap/sales-units", {
+        method: id ? "PUT" : "POST",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
+  });
+}
+
+export function useDeleteSapSalesUnit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => customFetch<void>(`/api/sap/sales-units/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
+  });
+}
+
+export function useSaveSapProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id?: number;
+      data: { code: string; name: string; salesUnitId: number; categories: SapCategory[]; active?: boolean };
+    }) =>
+      customFetch<SapProduct>(id ? `/api/sap/products/${id}` : "/api/sap/products", {
+        method: id ? "PUT" : "POST",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
+  });
+}
+
+export function useDeleteSapProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => customFetch<void>(`/api/sap/products/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
   });
 }

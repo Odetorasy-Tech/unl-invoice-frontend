@@ -2,6 +2,13 @@ import { useEffect, useState } from "react";
 import {
   apiErrorMessage,
   useConnectSap,
+  useDeleteSapProduct,
+  useDeleteSapSalesUnit,
+  useSapCatalog,
+  useSaveSapProduct,
+  useSaveSapSalesUnit,
+  type SapCategory,
+  type SapProduct,
   useDisconnectSap,
   useSapConnection,
   useSapClientConfigs,
@@ -15,46 +22,216 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 
-const GLOBAL_FIELDS: [keyof SapSettings, string][] = [
-  ["shipFrom", "Ship-from"],
-  ["itemType", "Item type"],
-  ["locationSalesUnit", "Sales unit (location invoices)"],
-  ["cateringProductUsd", "Catering product (USD)"],
-  ["cateringProductNgn", "Catering product (NGN)"],
-  ["rigRateProductUsd", "Rig rate product (USD)"],
-  ["rigRateProductNgn", "Rig rate product (NGN)"],
-];
+type ProductField = "mainProduct" | "markupProduct" | "noMarkupProduct" | "cateringProductUsd" | "cateringProductNgn" | "rigRateProductUsd" | "rigRateProductNgn";
 
-const CLIENT_FIELDS: [keyof SapClientConfig, string, string?][] = [
-  ["accountId", "SAP account ID *"],
-  ["salesUnit", "Sales unit (general invoices)", "e.g. U1110"],
-  ["mainProduct", "Main product", "used with a service charge"],
-  ["markupProduct", "Service-charge product", "second line when there is a markup"],
-  ["noMarkupProduct", "Product when no markup"],
-  ["locationSalesUnit", "Location sales unit", "blank = global"],
-  ["cateringProductUsd", "Catering product USD", "blank = global"],
-  ["cateringProductNgn", "Catering product NGN", "blank = global"],
-  ["rigRateProductUsd", "Rig rate product USD", "blank = global"],
-  ["rigRateProductNgn", "Rig rate product NGN", "blank = global"],
+// Which product goes where, and which category the picker shows.
+const PRODUCT_FIELDS: [ProductField, string, SapCategory, string][] = [
+  ["mainProduct", "Reimbursable", "REIMBURSABLE", "normal invoices: the reimbursement line"],
+  ["markupProduct", "Markup", "MARKUP", "second line when there is a markup; also 'Markup on...' invoices"],
+  ["noMarkupProduct", "Direct service", "SERVICE", "a service we provide, no reimbursement"],
+  ["cateringProductUsd", "Catering (USD)", "CATERING", "location catering invoices"],
+  ["cateringProductNgn", "Catering (NGN)", "CATERING", "location catering invoices"],
+  ["rigRateProductUsd", "Rig rate (USD)", "RIG_RATE", "location rig rate invoices"],
+  ["rigRateProductNgn", "Rig rate (NGN)", "RIG_RATE", "location rig rate invoices"],
 ];
 
 const EMPTY_CLIENT: SapClientConfig = {
   accountId: "", salesUnit: "", mainProduct: "", markupProduct: "", noMarkupProduct: "",
-  locationSalesUnit: "", cateringProductUsd: "", cateringProductNgn: "", rigRateProductUsd: "", rigRateProductNgn: "",
+  locationSalesUnit: "", rigRateSalesUnit: "", cateringProductUsd: "", cateringProductNgn: "", rigRateProductUsd: "", rigRateProductNgn: "",
 };
+
+const NONE = "__none__";
+
+function ProductSelect({
+  value, onChange, category, products, allowGlobal,
+}: {
+  value: string; onChange: (v: string) => void; category: SapCategory; products: SapProduct[]; allowGlobal?: boolean;
+}) {
+  const options = products.filter((p) => p.active && p.categories.includes(category));
+  const known = options.some((p) => p.code === value);
+  return (
+    <Select value={value || NONE} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
+      <SelectTrigger><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NONE}>{allowGlobal ? "Use the default" : "None"}</SelectItem>
+        {options.map((p) => (
+          <SelectItem key={p.id} value={p.code}>{p.code} — {p.name} ({p.salesUnitName})</SelectItem>
+        ))}
+        {value && !known && <SelectItem value={value}>{value} (not in the product list)</SelectItem>}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function Catalog() {
+  const { data, isLoading } = useSapCatalog();
+  const saveUnit = useSaveSapSalesUnit();
+  const delUnit = useDeleteSapSalesUnit();
+  const saveProduct = useSaveSapProduct();
+  const delProduct = useDeleteSapProduct();
+  const { toast } = useToast();
+  const [unitForm, setUnitForm] = useState<{ id?: number; code: string; name: string } | null>(null);
+  const [productForm, setProductForm] = useState<{ id?: number; code: string; name: string; salesUnitId: number; categories: SapCategory[] } | null>(null);
+
+  if (isLoading || !data) return <Skeleton className="h-64 w-full rounded-2xl" />;
+  const catName = (c: string) => data.categories.find((x) => x.code === c)?.name ?? c;
+
+  const run = async (fn: () => Promise<unknown>, ok: string, close: () => void) => {
+    try {
+      await fn();
+      toast({ title: ok });
+      close();
+    } catch (err) {
+      toast({ title: "Not saved", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
+      <div className="bg-card border rounded-2xl overflow-hidden">
+        <div className="p-4 border-b flex items-center justify-between">
+          <div>
+            <h3 className="font-semibold">Sales units</h3>
+            <p className="text-xs text-muted-foreground">The project type in SAP.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => setUnitForm({ code: "", name: "" })}>Add</Button>
+        </div>
+        <Table>
+          <TableBody>
+            {data.salesUnits.map((u) => (
+              <TableRow key={u.id} className="cursor-pointer" onClick={() => setUnitForm({ id: u.id, code: u.code, name: u.name })}>
+                <TableCell className="font-mono">{u.code}</TableCell>
+                <TableCell>{u.name}</TableCell>
+                <TableCell className="text-right text-xs text-muted-foreground">
+                  {data.products.filter((p) => p.salesUnitId === u.id).length} products
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="bg-card border rounded-2xl overflow-hidden">
+        <div className="p-4 border-b flex items-center justify-between">
+          <div>
+            <h3 className="font-semibold">Products</h3>
+            <p className="text-xs text-muted-foreground">Each product belongs to a sales unit and one or more categories.</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => setProductForm({ code: "", name: "", salesUnitId: data.salesUnits[0]?.id ?? 0, categories: [] })}>Add</Button>
+        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Product</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead>Sales unit</TableHead>
+              <TableHead>Categories</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {data.products.map((p) => (
+              <TableRow key={p.id} className="cursor-pointer" onClick={() => setProductForm({ id: p.id, code: p.code, name: p.name, salesUnitId: p.salesUnitId, categories: p.categories })}>
+                <TableCell className="font-mono">{p.code}</TableCell>
+                <TableCell>{p.name}</TableCell>
+                <TableCell>{p.salesUnitName}</TableCell>
+                <TableCell className="space-x-1">{p.categories.map((c) => <Badge key={c} variant="secondary">{catName(c)}</Badge>)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <Dialog open={!!unitForm} onOpenChange={(o) => !o && setUnitForm(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{unitForm?.id ? "Edit sales unit" : "Add sales unit"}</DialogTitle></DialogHeader>
+          {unitForm && (
+            <div className="grid gap-3">
+              <div className="space-y-1"><Label className="text-xs">Code</Label>
+                <Input value={unitForm.code} onChange={(e) => setUnitForm({ ...unitForm, code: e.target.value })} placeholder="U1110" /></div>
+              <div className="space-y-1"><Label className="text-xs">Name</Label>
+                <Input value={unitForm.name} onChange={(e) => setUnitForm({ ...unitForm, name: e.target.value })} placeholder="Drilling" /></div>
+            </div>
+          )}
+          <DialogFooter>
+            {unitForm?.id && (
+              <Button variant="ghost" className="text-destructive mr-auto" onClick={() => run(() => delUnit.mutateAsync(unitForm.id!), "Deleted", () => setUnitForm(null))}>Delete</Button>
+            )}
+            <Button
+              disabled={!unitForm?.code.trim() || !unitForm?.name.trim() || saveUnit.isPending}
+              onClick={() => unitForm && run(() => saveUnit.mutateAsync({ id: unitForm.id, data: { code: unitForm.code, name: unitForm.name } }), "Saved", () => setUnitForm(null))}
+            >Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!productForm} onOpenChange={(o) => !o && setProductForm(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{productForm?.id ? "Edit product" : "Add product"}</DialogTitle></DialogHeader>
+          {productForm && (
+            <div className="grid gap-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-1"><Label className="text-xs">Product ID</Label>
+                  <Input value={productForm.code} onChange={(e) => setProductForm({ ...productForm, code: e.target.value })} placeholder="6066" /></div>
+                <div className="space-y-1 col-span-2"><Label className="text-xs">Name</Label>
+                  <Input value={productForm.name} onChange={(e) => setProductForm({ ...productForm, name: e.target.value })} /></div>
+              </div>
+              <div className="space-y-1"><Label className="text-xs">Sales unit</Label>
+                <Select value={String(productForm.salesUnitId || "")} onValueChange={(v) => setProductForm({ ...productForm, salesUnitId: Number(v) })}>
+                  <SelectTrigger><SelectValue placeholder="Pick a sales unit" /></SelectTrigger>
+                  <SelectContent>
+                    {data.salesUnits.map((u) => <SelectItem key={u.id} value={String(u.id)}>{u.code} — {u.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1"><Label className="text-xs">Categories</Label>
+                <div className="flex flex-wrap gap-3">
+                  {data.categories.map((c) => (
+                    <label key={c.code} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={productForm.categories.includes(c.code)}
+                        onCheckedChange={(v) => setProductForm({
+                          ...productForm,
+                          categories: v === true ? [...productForm.categories, c.code] : productForm.categories.filter((x) => x !== c.code),
+                        })}
+                      />
+                      {c.name}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            {productForm?.id && (
+              <Button variant="ghost" className="text-destructive mr-auto" onClick={() => run(() => delProduct.mutateAsync(productForm.id!), "Deleted", () => setProductForm(null))}>Delete</Button>
+            )}
+            <Button
+              disabled={!productForm?.code.trim() || !productForm?.name.trim() || !productForm?.salesUnitId || !productForm?.categories.length || saveProduct.isPending}
+              onClick={() => productForm && run(() => saveProduct.mutateAsync({ id: productForm.id, data: productForm }), "Saved", () => setProductForm(null))}
+            >Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
 
 function GlobalDefaults() {
   const { data, isLoading } = useSapSettings();
+  const { data: catalog } = useSapCatalog();
   const update = useUpdateSapSettings();
   const { toast } = useToast();
   const [form, setForm] = useState<SapSettings | null>(null);
   useEffect(() => { if (data) setForm(data); }, [data]);
   if (isLoading || !form) return <Skeleton className="h-40 w-full rounded-2xl" />;
+  const products = catalog?.products ?? [];
 
   const save = async () => {
     try {
@@ -68,14 +245,18 @@ function GlobalDefaults() {
   return (
     <div className="bg-card border rounded-2xl p-6 space-y-4">
       <div>
-        <h3 className="font-semibold">SAP defaults</h3>
-        <p className="text-sm text-muted-foreground">Used on every sales order upload file unless a client overrides them.</p>
+        <h3 className="font-semibold">Defaults</h3>
+        <p className="text-sm text-muted-foreground">Used for any client that doesn't pick its own. The sales unit comes from the product.</p>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {GLOBAL_FIELDS.map(([key, label]) => (
+        <div className="space-y-1"><Label className="text-xs">Ship-from</Label>
+          <Input value={form.shipFrom} onChange={(e) => setForm({ ...form, shipFrom: e.target.value })} /></div>
+        <div className="space-y-1"><Label className="text-xs">Item type</Label>
+          <Input value={form.itemType} onChange={(e) => setForm({ ...form, itemType: e.target.value })} /></div>
+        {PRODUCT_FIELDS.filter(([k]) => k.startsWith("catering") || k.startsWith("rigRate")).map(([key, label, cat]) => (
           <div key={key} className="space-y-1">
             <Label className="text-xs">{label}</Label>
-            <Input value={form[key] ?? ""} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+            <ProductSelect value={(form as Record<string, string>)[key] ?? ""} onChange={(v) => setForm({ ...form, [key]: v })} category={cat} products={products} />
           </div>
         ))}
       </div>
@@ -86,12 +267,15 @@ function GlobalDefaults() {
 
 function ClientConfigs() {
   const { data = [], isLoading } = useSapClientConfigs();
+  const { data: catalog } = useSapCatalog();
   const update = useUpdateSapClientConfig();
   const { toast } = useToast();
   const [editing, setEditing] = useState<{ clientId: number; label: string } | null>(null);
   const [form, setForm] = useState<SapClientConfig>(EMPTY_CLIENT);
 
   if (isLoading) return <Skeleton className="h-64 w-full rounded-2xl" />;
+  const products = catalog?.products ?? [];
+  const unitOf = (code: string) => products.find((p) => p.code === code)?.salesUnitName;
 
   const open = (row: (typeof data)[number]) => {
     setForm({ ...EMPTY_CLIENT, ...(row.config ?? {}) });
@@ -113,7 +297,7 @@ function ClientConfigs() {
     <div className="bg-card border rounded-2xl overflow-hidden">
       <div className="p-4 border-b">
         <h3 className="font-semibold">Clients in SAP</h3>
-        <p className="text-sm text-muted-foreground">A client needs at least its SAP account ID before its invoices can go into an upload file.</p>
+        <p className="text-sm text-muted-foreground">Each client: its SAP account ID, then pick its products. Nothing else to type.</p>
       </div>
       <Table>
         <TableHeader>
@@ -130,10 +314,11 @@ function ClientConfigs() {
             <TableRow key={row.clientId}>
               <TableCell className="font-medium">{row.clientCode}<div className="text-xs text-muted-foreground">{row.clientName}</div></TableCell>
               <TableCell>{row.config?.accountId || <Badge variant="outline">Not set</Badge>}</TableCell>
-              <TableCell>{row.config?.salesUnit || "—"}</TableCell>
+              <TableCell>{(row.config && (unitOf(row.config.mainProduct) || unitOf(row.config.rigRateProductUsd) || unitOf(row.config.cateringProductUsd))) || "—"}</TableCell>
               <TableCell className="text-xs">
                 {row.config
-                  ? [row.config.mainProduct, row.config.markupProduct].filter(Boolean).join(" + ") || "—"
+                  ? [row.config.mainProduct, row.config.markupProduct, row.config.noMarkupProduct, row.config.rigRateProductUsd, row.config.cateringProductUsd]
+                      .filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ") || "Defaults"
                   : "—"}
               </TableCell>
               <TableCell><Button variant="outline" size="sm" onClick={() => open(row)}>Edit</Button></TableCell>
@@ -147,15 +332,20 @@ function ClientConfigs() {
           <DialogHeader>
             <DialogTitle>SAP details — {editing?.label}</DialogTitle>
             <DialogDescription>
-              General invoices: main + service-charge product when there's a markup, otherwise the no-markup product.
-              Location invoices: one catering / rig-rate product by currency.
+              Pick from your products (Settings → SAP → Products). The sales unit follows the product.
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-1">
+            <Label className="text-xs">SAP account ID *</Label>
+            <Input value={form.accountId} onChange={(e) => setForm({ ...form, accountId: e.target.value })} placeholder="e.g. UNC103" />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {CLIENT_FIELDS.map(([key, label, hint]) => (
+            {PRODUCT_FIELDS.map(([key, label, cat, hint]) => (
               <div key={key} className="space-y-1">
                 <Label className="text-xs">{label}</Label>
-                <Input value={form[key] ?? ""} placeholder={hint} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+                <ProductSelect value={form[key] ?? ""} onChange={(v) => setForm({ ...form, [key]: v })} category={cat} products={products}
+                  allowGlobal={key.startsWith("catering") || key.startsWith("rigRate")} />
+                <p className="text-[11px] text-muted-foreground">{hint}</p>
               </div>
             ))}
           </div>
@@ -247,6 +437,7 @@ export function SapTab() {
   return (
     <div className="space-y-6">
       <SapConnectionCard />
+      <Catalog />
       <GlobalDefaults />
       <ClientConfigs />
     </div>

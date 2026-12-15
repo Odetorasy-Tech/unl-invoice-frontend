@@ -59,8 +59,9 @@ export function SendEmailDialog({
   allowMarkAsSent?: boolean;
 }) {
   const { toast } = useToast();
-  const [mode, setMode] = useState<EmailMode>("client");
-  const draft = useEmailDraft(target, mode, open);
+  // "approval" uses the client draft: it is the email the client gets after approval.
+  const [mode, setMode] = useState<EmailMode | "approval">("client");
+  const draft = useEmailDraft(target, mode === "approval" ? "client" : mode, open);
   const send = useSendDocumentEmail(target);
   const { data: users = [] } = useListUsers();
   const requestApproval = useRequestApproval(target);
@@ -108,7 +109,7 @@ export function SendEmailDialog({
   const handleSend = async () => {
     try {
       const result = await send.mutateAsync({
-        mode,
+        mode: mode === "approval" ? "client" : mode,
         to: parseEmailList(toText),
         cc: parseEmailList(ccText),
         userIds,
@@ -162,10 +163,11 @@ export function SendEmailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <Tabs value={mode} onValueChange={(v) => setMode(v as EmailMode)}>
+        <Tabs value={mode} onValueChange={(v) => setMode(v as EmailMode | "approval")}>
           <TabsList>
             <TabsTrigger value="client">To client</TabsTrigger>
             <TabsTrigger value="internal">Internal (staff)</TabsTrigger>
+            <TabsTrigger value="approval">For approval</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -179,7 +181,37 @@ export function SendEmailDialog({
           <p className="text-sm text-destructive py-4">{apiErrorMessage(draft.error)}</p>
         ) : (
           <div className="space-y-4 py-2">
-            {mode === "client" && draft.data && draft.data.to.length === 0 && (
+            {mode === "approval" && (
+              <div className="rounded-md border p-3 space-y-2">
+                <p className="text-sm font-medium flex items-center gap-1">
+                  <ShieldCheck className="h-4 w-4" /> Supervisor
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  The PDF package goes to your supervisor now; their reply comes to you. Once they approve,
+                  go to Approvals and click "Approved - send to client" (tick many at once).
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Input
+                    type="email"
+                    list="approver-suggestions"
+                    placeholder="Supervisor's email"
+                    value={approverEmail}
+                    onChange={(e) => setApproverEmail(e.target.value)}
+                  />
+                  <datalist id="approver-suggestions">
+                    {users.map((u) => <option key={u.id} value={u.email}>{userDisplayName(u)}</option>)}
+                  </datalist>
+                  <Input placeholder="Note to supervisor (optional)" value={approvalNote} onChange={(e) => setApprovalNote(e.target.value)} />
+                </div>
+                <p className="text-sm font-medium pt-2">Email the client gets after approval</p>
+              </div>
+            )}
+            {mode === "client" && !canSendDirect && (
+              <p className="text-xs text-amber-600">
+                Client emails need your supervisor's approval first. Use the "For approval" tab.
+              </p>
+            )}
+            {mode !== "internal" && draft.data && draft.data.to.length === 0 && (
               <p className="text-xs text-amber-600">
                 This client has no saved "To" addresses yet. Type them below, or add them in
                 Settings → Email so they fill in next time.
@@ -196,7 +228,7 @@ export function SendEmailDialog({
               />
             </div>
 
-            <div className="space-y-2">
+            {mode === "internal" && <div className="space-y-2">
               <Label>Add staff</Label>
               <Select
                 value=""
@@ -229,7 +261,7 @@ export function SendEmailDialog({
                   ))}
                 </div>
               )}
-            </div>
+            </div>}
 
             <div className="space-y-2">
               <Label htmlFor="email-cc">CC</Label>
@@ -277,7 +309,7 @@ export function SendEmailDialog({
               </div>
             )}
 
-            {mode === "client" && allowMarkAsSent && (
+            {mode !== "internal" && allowMarkAsSent && (
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox checked={markAsSent} onCheckedChange={(v) => setMarkAsSent(v === true)} />
                 Mark as sent today (sets the due date) if no sent date is recorded yet
@@ -286,38 +318,12 @@ export function SendEmailDialog({
           </div>
         )}
 
-        {mode === "client" && !draft.isLoading && !draft.isError && (
-          <div className="rounded-md border p-3 space-y-2">
-            <p className="text-sm font-medium flex items-center gap-1">
-              <ShieldCheck className="h-4 w-4" /> Approval {approvalRequired ? "(required)" : "(optional)"}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Your supervisor gets the PDF package by email first; their reply comes to you. Once they approve,
-              go to Approvals and click "Approved - send to client" (you can tick many at once).
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                type="email"
-                list="approver-suggestions"
-                placeholder="Supervisor's email"
-                value={approverEmail}
-                onChange={(e) => setApproverEmail(e.target.value)}
-              />
-              <datalist id="approver-suggestions">
-                {users.map((u) => <option key={u.id} value={u.email}>{userDisplayName(u)}</option>)}
-              </datalist>
-              <Input placeholder="Note to supervisor (optional)" value={approvalNote} onChange={(e) => setApprovalNote(e.target.value)} />
-            </div>
-          </div>
-        )}
-
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={send.isPending || requestApproval.isPending}>
             Cancel
           </Button>
-          {mode === "client" && (
+          {mode === "approval" && (
             <Button
-              variant={canSendDirect ? "outline" : "default"}
               onClick={handleRequestApproval}
               disabled={requestApproval.isPending || draft.isLoading || !approverEmail.trim() || parseEmailList(toText).length === 0 || !subject.trim()}
             >
@@ -325,7 +331,7 @@ export function SendEmailDialog({
               Send for approval
             </Button>
           )}
-          {canSendDirect && <Button
+          {mode !== "approval" && canSendDirect && <Button
             onClick={handleSend}
             disabled={send.isPending || draft.isLoading || recipientCount === 0 || !subject.trim()}
           >

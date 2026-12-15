@@ -122,7 +122,8 @@ function PendingPostings() {
   const [currency, setCurrency] = useState("all");
   const [status, setStatus] = useState<"all" | PostingStatus>("PENDING");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [postingDate, setPostingDate] = useState(todayIso());
+  // "" = automatic: invoice date, or the last day of the invoice's month if that month is over
+  const [postingDate, setPostingDate] = useState("");
   const [preview, setPreview] = useState<SapPreview | null>(null);
   const [soNumbers, setSoNumbers] = useState<Record<string, string>>({});
   const [markOpen, setMarkOpen] = useState(false);
@@ -143,10 +144,10 @@ function PendingPostings() {
   const [sendResults, setSendResults] = useState<SapDirectResult[] | null>(null);
 
   const runSendToSap = async () => {
-    if (!window.confirm(`Create ${chosen.length} sales order(s) in SAP now, posting date ${postingDate}?`)) return;
+    if (!window.confirm(`Create ${chosen.length} sales order(s) in SAP now, posting date ${postingDate || "automatic"}?`)) return;
     setSendDone(0);
     try {
-      const res = await sendToSap.mutateAsync({ items: refs, postingDate, onProgress: setSendDone });
+      const res = await sendToSap.mutateAsync({ items: refs, postingDate: postingDate || null, onProgress: setSendDone });
       setSendResults(res);
       setSelected(new Set());
       const ok = res.filter((r) => r.status === "POSTED").length;
@@ -169,7 +170,7 @@ function PendingPostings() {
 
   const openPreview = async () => {
     try {
-      setPreview(await previewMut.mutateAsync({ items: refs, postingDate }));
+      setPreview(await previewMut.mutateAsync({ items: refs, postingDate: postingDate || null }));
     } catch (err) {
       toast({ title: "Preview failed", description: apiErrorMessage(err), variant: "destructive" });
     }
@@ -177,7 +178,7 @@ function PendingPostings() {
 
   const runGenerate = async () => {
     try {
-      const res = await generate.mutateAsync({ items: refs, postingDate });
+      const res = await generate.mutateAsync({ items: refs, postingDate: postingDate || null });
       toast({ title: "SAP upload files ready", description: `${res.name} downloaded. Upload them with the SAP add-in.` });
       setPreview(null);
       setSelected(new Set());
@@ -240,7 +241,13 @@ function PendingPostings() {
       <div className="flex flex-wrap items-end gap-3 rounded-lg border p-3">
         <div className="space-y-1">
           <Label className="text-xs">SAP posting date</Label>
-          <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} className="w-44" />
+          <div className="flex items-center gap-2">
+            <Input type="date" value={postingDate} onChange={(e) => setPostingDate(e.target.value)} className="w-44" />
+            {postingDate && <Button variant="ghost" size="sm" onClick={() => setPostingDate("")}>Automatic</Button>}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {postingDate ? "Same date for all." : "Automatic: invoice date, or month-end if the invoice's month is over."}
+          </p>
         </div>
         <Button onClick={openPreview} disabled={chosen.length === 0 || previewMut.isPending}>
           {previewMut.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
@@ -343,7 +350,7 @@ function PendingPostings() {
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
         <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>SAP upload files — posting date {preview?.postingDate}</DialogTitle>
+            <DialogTitle>SAP upload files — posting date {preview?.postingDate === "auto" ? "automatic per invoice" : preview?.postingDate}</DialogTitle>
             <DialogDescription>One sales order file per invoice, zipped. Check the values SAP will receive.</DialogDescription>
           </DialogHeader>
           <Table>
@@ -354,6 +361,7 @@ function PendingPostings() {
                 <TableHead>Sales unit</TableHead>
                 <TableHead>Products</TableHead>
                 <TableHead>Cur</TableHead>
+                <TableHead>Posting date</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -364,7 +372,7 @@ function PendingPostings() {
                     {f.salesOrder && <div className="text-xs text-muted-foreground max-w-[260px] truncate">{f.salesOrder.description}</div>}
                   </TableCell>
                   {f.problems.length > 0 ? (
-                    <TableCell colSpan={4} className="text-destructive text-sm">
+                    <TableCell colSpan={5} className="text-destructive text-sm">
                       <AlertTriangle className="inline h-4 w-4 mr-1" />
                       {f.problems.join("; ")}
                     </TableCell>
@@ -374,6 +382,7 @@ function PendingPostings() {
                       <TableCell>{f.salesOrder?.salesUnit}</TableCell>
                       <TableCell>{f.salesOrder?.items.map((i) => i.productId).join(" + ")}</TableCell>
                       <TableCell>{f.salesOrder?.currency}</TableCell>
+                      <TableCell>{f.salesOrder?.postingDate}</TableCell>
                     </>
                   )}
                 </TableRow>

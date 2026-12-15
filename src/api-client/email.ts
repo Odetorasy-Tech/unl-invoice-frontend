@@ -272,7 +272,7 @@ export type EmailApproval = {
   body: string;
   markAsSent: boolean;
   requestNote: string;
-  status: "PENDING" | "SENT" | "REJECTED" | "FAILED";
+  status: "PENDING" | "SENT" | "REJECTED" | "FAILED" | "REPLACED";
   decisionNote: string;
   decidedBy: PersonRef;
   decidedAt: string | null;

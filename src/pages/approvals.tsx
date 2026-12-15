@@ -30,6 +30,7 @@ const STATUS_VARIANT: Record<EmailApproval["status"], "secondary" | "destructive
   SENT: "secondary",
   REJECTED: "destructive",
   FAILED: "destructive",
+  REPLACED: "outline",
 };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "");
@@ -211,7 +212,7 @@ function ApprovalDetail({ id }: { id: number }) {
           {a.requestNote && <p className="rounded-md bg-muted p-3 text-sm"><span className="font-medium">Note:</span> {a.requestNote}</p>}
           {a.status !== "PENDING" && (
             <p className="rounded-md border p-3 text-sm">
-              {a.status === "SENT" ? "Approved and sent" : a.status === "REJECTED" ? "Rejected" : "Failed"} by {a.decidedBy?.name} on {when(a.decidedAt)}
+              {a.status === "SENT" ? "Approved and sent" : a.status === "REJECTED" ? "Rejected" : a.status === "REPLACED" ? "Out of date (resent for approval)" : "Failed"} by {a.decidedBy?.name} on {when(a.decidedAt)}
               {a.decisionNote ? ` — ${a.decisionNote}` : ""}{a.error ? ` — ${a.error}` : ""}
             </p>
           )}

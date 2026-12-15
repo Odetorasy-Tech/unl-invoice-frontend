@@ -252,3 +252,77 @@ export function useUpdateSapClientConfig() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-client-configs"] }),
   });
 }
+
+// ── Direct to SAP (no Excel upload) ──────────────────────────────────────
+export type SapConnection = {
+  connected: boolean;
+  endpointUrl: string | null;
+  username: string | null;
+  connectedAt: string | null;
+  lastUsedAt: string | null;
+  lastError: string | null;
+};
+
+export function useSapConnection() {
+  return useQuery({ queryKey: ["sap-connection"], queryFn: () => customFetch<SapConnection>("/api/sap/connection") });
+}
+
+export function useConnectSap() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { endpointUrl: string; username: string; password: string }) =>
+      customFetch<SapConnection>("/api/sap/connection", { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: (d) => qc.setQueryData(["sap-connection"], d),
+  });
+}
+
+export function useDisconnectSap() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => customFetch<SapConnection>("/api/sap/connection", { method: "DELETE" }),
+    onSuccess: (d) => qc.setQueryData(["sap-connection"], d),
+  });
+}
+
+export type SapDirectResult = {
+  documentType: "INVOICE" | "LOCATION_INVOICE";
+  documentId: number;
+  invoiceNumber: string;
+  status: "POSTED" | "FAILED" | "SKIPPED";
+  salesOrderId?: string;
+  message?: string;
+};
+
+const DIRECT_CHUNK = 8;
+
+/** Sends in groups of 8 (server limit). Stops early if SAP rejects the login. */
+export function useSendToSap() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      items,
+      postingDate,
+      onProgress,
+    }: {
+      items: { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number }[];
+      postingDate: string;
+      onProgress?: (done: number) => void;
+    }) => {
+      const all: SapDirectResult[] = [];
+      for (let i = 0; i < items.length; i += DIRECT_CHUNK) {
+        const res = await customFetch<{ results: SapDirectResult[] }>("/api/sap/direct", {
+          method: "POST",
+          body: JSON.stringify({ items: items.slice(i, i + DIRECT_CHUNK), postingDate }),
+        });
+        all.push(...res.results);
+        onProgress?.(all.length);
+        if (res.results.some((r) => r.status === "FAILED" && /login failed/i.test(r.message ?? ""))) break;
+      }
+      return all;
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["pending-postings"] });
+      qc.invalidateQueries({ queryKey: ["sap-connection"] });
+    },
+  });
+}

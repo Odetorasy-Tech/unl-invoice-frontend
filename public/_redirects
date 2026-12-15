@@ -1,6 +1,4 @@
-# API calls go through Netlify to the AWS API, so the app and API share one
-# origin: no CORS, and login cookies / Excel downloads work in every browser.
-# Replace api.example.com with your API domain (the one with the HTTPS certificate).
+# API calls go through Netlify to the AWS API (same origin: cookies and downloads work).
 /api/*  https://api.uniterm.odetorasy.com/api/:splat  200!
 
 # Single-page app: every other path loads index.html

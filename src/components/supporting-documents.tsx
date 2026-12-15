@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { ArrowDown, ArrowUp, Eye, FileText, Image as ImageIcon, Loader2, Paperclip, Trash2, UploadCloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,8 +14,8 @@ export interface SupportingDoc {
   objectPath: string;
 }
 
-const ACCEPT = ".pdf,image/jpeg,image/png";
-const isAllowed = (f: File) => f.type === "application/pdf" || f.type === "image/jpeg" || f.type === "image/png";
+const ACCEPT = UPLOAD_ACCEPT;
+const isAllowed = (f: File) => isAllowedFile(f);
 
 /**
  * The "upload corner" on a detail page: drop or pick files, see them in the
@@ -47,7 +48,7 @@ export function SupportingDocuments({
     const rejected = files.filter((f) => !isAllowed(f));
     if (rejected.length) {
       toast({
-        title: "Only PDF, JPG and PNG files can be attached",
+        title: NOT_ALLOWED_MESSAGE,
         description: rejected.map((f) => f.name).join(", "),
         variant: "destructive",
       });

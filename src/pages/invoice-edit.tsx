@@ -8,6 +8,7 @@
 //   <Route path="/invoices/:id/edit" component={InvoiceEditPage} />
 //   <Route path="/invoices/:id/copy" component={InvoiceEditPage} />
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { useLocation, useRoute } from "wouter";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -325,10 +326,12 @@ export default function InvoiceEditPage() {
   // ── File picking: append (not replace), de-dupe, allow re-picking the same file ──
   const addFiles = (picked: FileList | null) => {
     if (!picked) return;
+    const { ok, rejected } = splitAllowed(Array.from(picked));
+    if (rejected.length) window.alert(`${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}`);
     setFiles((prev) => {
       const key = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
       const seen = new Set(prev.map(key));
-      return [...prev, ...Array.from(picked).filter((f) => !seen.has(key(f)))];
+      return [...prev, ...ok.filter((f) => !seen.has(key(f)))];
     });
   };
 
@@ -746,7 +749,7 @@ export default function InvoiceEditPage() {
                   <Input
                     type="file"
                     multiple
-                    accept=".pdf,image/jpeg,image/png"
+                    accept={UPLOAD_ACCEPT}
                     onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }}
                     className="text-sm text-muted-foreground file:bg-muted file:text-muted-foreground file:border-0 file:rounded-md file:px-4 file:py-1 hover:file:bg-muted/80 cursor-pointer"
                   />

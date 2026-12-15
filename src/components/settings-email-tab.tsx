@@ -107,6 +107,12 @@ function ProviderSettings() {
 
   if (isLoading || !data) return <Skeleton className="h-40 w-full rounded-2xl" />;
   const providers = data.providers ?? [];
+  if (!providers.length)
+    return (
+      <div className="bg-card border rounded-2xl p-6 text-sm text-muted-foreground">
+        Sending provider: the server is on an older version. Update the backend and refresh this page.
+      </div>
+    );
   const label = (v: string) => providers.find((p) => p.value === v)?.label ?? v;
 
   const save = async () => {

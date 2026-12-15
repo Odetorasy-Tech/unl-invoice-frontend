@@ -2,7 +2,7 @@
 // files for it), what SAP has posted, and what is still unpaid.
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Loader2, Send } from "lucide-react";
 import {
   apiErrorMessage,
   sapBatchDownloadUrl,
@@ -15,6 +15,9 @@ import {
   usePendingPostings,
   useSapBatches,
   useSapPreview,
+  useSapConnection,
+  useSendToSap,
+  type SapDirectResult,
   type PendingPostingRow,
   type PostingStatus,
   type SapImportResult,
@@ -134,6 +137,24 @@ function PendingPostings() {
   const previewMut = useSapPreview();
   const generate = useGenerateSapBatch();
   const markPosted = useMarkPosted();
+  const { data: sapConn } = useSapConnection();
+  const sendToSap = useSendToSap();
+  const [sendDone, setSendDone] = useState(0);
+  const [sendResults, setSendResults] = useState<SapDirectResult[] | null>(null);
+
+  const runSendToSap = async () => {
+    if (!window.confirm(`Create ${chosen.length} sales order(s) in SAP now, posting date ${postingDate}?`)) return;
+    setSendDone(0);
+    try {
+      const res = await sendToSap.mutateAsync({ items: refs, postingDate, onProgress: setSendDone });
+      setSendResults(res);
+      setSelected(new Set());
+      const ok = res.filter((r) => r.status === "POSTED").length;
+      toast({ title: `${ok} of ${res.length} created in SAP` });
+    } catch (err) {
+      toast({ title: "Not sent", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
 
   const chosen = useMemo(() => rows.filter((r) => selected.has(rowKey(r))), [rows, selected]);
   const allChecked = rows.length > 0 && rows.every((r) => selected.has(rowKey(r)));
@@ -225,10 +246,48 @@ function PendingPostings() {
           {previewMut.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
           SAP upload files ({chosen.length})
         </Button>
+        {sapConn?.connected ? (
+          <Button onClick={runSendToSap} disabled={chosen.length === 0 || sendToSap.isPending}>
+            {sendToSap.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+            {sendToSap.isPending ? `Sending ${sendDone}/${chosen.length}...` : `Send to SAP (${chosen.length})`}
+          </Button>
+        ) : (
+          <Link href="/settings/sap" className="text-xs text-muted-foreground underline self-center">Connect SAP to send directly</Link>
+        )}
         <Button variant="outline" onClick={() => setMarkOpen(true)} disabled={chosen.length === 0}>
           <CheckCircle2 className="mr-2 h-4 w-4" /> Mark posted
         </Button>
       </div>
+
+      <Dialog open={!!sendResults} onOpenChange={(o) => !o && setSendResults(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Sent to SAP</DialogTitle>
+            <DialogDescription>Created orders are marked posted with their SAP sales order number.</DialogDescription>
+          </DialogHeader>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Invoice</TableHead>
+                <TableHead>Result</TableHead>
+                <TableHead>SAP sales order / message</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sendResults?.map((r) => (
+                <TableRow key={`${r.documentType}:${r.documentId}`}>
+                  <TableCell className="font-medium">{r.invoiceNumber}</TableCell>
+                  <TableCell>
+                    <Badge variant={r.status === "POSTED" ? "secondary" : r.status === "FAILED" ? "destructive" : "outline"}>{r.status}</Badge>
+                  </TableCell>
+                  <TableCell className="text-sm">{r.salesOrderId ?? r.message}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <DialogFooter><Button onClick={() => setSendResults(null)}>Close</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {isLoading ? (
         <Skeleton className="h-64 w-full" />

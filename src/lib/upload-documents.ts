@@ -1,4 +1,5 @@
 import { apiUrl, customFetch } from "@/api-client";
+import { NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 
 export type FileStatus = "queued" | "uploading" | "done" | "error";
 
@@ -24,6 +25,7 @@ const DEFAULT_CONCURRENCY = 4;
 
 /** Upload a single file: presigned URL first, local-object fallback second. */
 async function uploadOne(file: File, nameOverride?: string): Promise<string> {
+  if (!isAllowedFile(file)) throw new Error(NOT_ALLOWED_MESSAGE);
   const contentType = file.type || "application/octet-stream";
 
   try {

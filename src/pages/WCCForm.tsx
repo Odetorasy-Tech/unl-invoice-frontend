@@ -1,4 +1,5 @@
 import { apiUrl, useAddWccDocument, useCreateWcc, useGetLocation, useListClients, useListLocations, useCurrentUser, customFetch } from "@/api-client";
+import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import WccPreviewTemplate from "@/components/WccPreviewTemplate";
 import CateringAnalysisCalculator from "@/components/Cateringanalysiscalculator";
 import { CATERING_LABELS } from "@/lib/generateCateringBreakdownPdf";
@@ -185,7 +186,9 @@ export default function WccForm() {
   const isCatering = wccType === "CATERING";
   const selectedClient = clients.find((c) => c.id === Number(clientId));
 
-  const addFiles = (incoming: File[]) => {
+  const addFiles = (selected: File[]) => {
+    const { ok: incoming, rejected } = splitAllowed(selected);
+    if (rejected.length) toast({ title: NOT_ALLOWED_MESSAGE, description: rejected.join(", "), variant: "destructive" });
     setFiles((prev) => {
       const combined = [...prev, ...incoming];
       if (combined.length > MAX_WCC_DOCUMENTS) {
@@ -743,7 +746,7 @@ const user = data?.user ?? null;
             </div>
           )}
 
-          {step === 3 && <div className="space-y-6"><Card><CardHeader><CardTitle>Supporting Documents</CardTitle><p className="text-sm text-muted-foreground">Attach PDFs or images that support this WCC. Maximum {MAX_WCC_DOCUMENTS} files.</p></CardHeader><CardContent className="space-y-4"><Input type="file" multiple accept=".pdf,image/jpeg,image/png" disabled={files.length>=MAX_WCC_DOCUMENTS} onChange={e=>{if(!e.target.files)return;addFiles(Array.from(e.target.files));e.target.value=""}} className="cursor-pointer"/><div className="text-sm text-muted-foreground">{files.length}/{MAX_WCC_DOCUMENTS} new files selected</div>{files.length>0&&<ul className="grid grid-cols-1 md:grid-cols-2 gap-2">{files.map((f,i)=><li key={i} className="flex items-center justify-between rounded-lg bg-muted p-3 text-sm"><span className="truncate">{f.name}</span><Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={()=>setFiles(files.filter((_,idx)=>idx!==i))}><X className="h-4 w-4"/></Button></li>)}</ul>}</CardContent></Card><div className="flex justify-between"><Button type="button" variant="outline" onClick={goBack}><ChevronLeft className="mr-2 h-4 w-4"/>Back</Button><Button type="button" onClick={goNext}>Continue to Review</Button></div></div>}
+          {step === 3 && <div className="space-y-6"><Card><CardHeader><CardTitle>Supporting Documents</CardTitle><p className="text-sm text-muted-foreground">Attach PDFs or images that support this WCC. Maximum {MAX_WCC_DOCUMENTS} files.</p></CardHeader><CardContent className="space-y-4"><Input type="file" multiple accept={UPLOAD_ACCEPT} disabled={files.length>=MAX_WCC_DOCUMENTS} onChange={e=>{if(!e.target.files)return;addFiles(Array.from(e.target.files));e.target.value=""}} className="cursor-pointer"/><div className="text-sm text-muted-foreground">{files.length}/{MAX_WCC_DOCUMENTS} new files selected</div>{files.length>0&&<ul className="grid grid-cols-1 md:grid-cols-2 gap-2">{files.map((f,i)=><li key={i} className="flex items-center justify-between rounded-lg bg-muted p-3 text-sm"><span className="truncate">{f.name}</span><Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={()=>setFiles(files.filter((_,idx)=>idx!==i))}><X className="h-4 w-4"/></Button></li>)}</ul>}</CardContent></Card><div className="flex justify-between"><Button type="button" variant="outline" onClick={goBack}><ChevronLeft className="mr-2 h-4 w-4"/>Back</Button><Button type="button" onClick={goNext}>Continue to Review</Button></div></div>}
 
           {step === 4 && <div className="space-y-6"><Card className="overflow-auto p-4 bg-gray-100"><WccPreviewTemplate data={{...previewData,signature:user?.signature}}/></Card><div className="flex flex-wrap justify-between gap-3"><Button type="button" variant="outline" onClick={goBack}><ChevronLeft className="mr-2 h-4 w-4"/>Back</Button><div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={handleDownloadPreviewPdf} disabled={isDownloadingPreviewPdf}>{isDownloadingPreviewPdf?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Download className="mr-2 h-4 w-4"/>}Download PDF</Button><Button type="button" onClick={form.handleSubmit(onSubmit)} disabled={isSubmitting}>{isSubmitting?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Save className="mr-2 h-4 w-4"/>}{isSubmitting?"Saving...":"Confirm & Save WCC"}</Button></div></div></div>}
         </form>

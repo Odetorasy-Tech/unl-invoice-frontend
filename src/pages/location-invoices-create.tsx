@@ -1,4 +1,5 @@
 import { apiUrl, getLocationInvoice } from "@/api-client";
+import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { useState, useEffect, useRef } from "react";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
 import { InvoiceProgressDialog, useProgressModal } from "@/components/InvoiceProgressDialog";
@@ -520,8 +521,8 @@ export default function LocationInvoiceCreatePage() {
                 <Input
                   type="file"
                   multiple
-                  accept=".pdf,image/jpeg,image/png"
-                  onChange={(e) => e.target.files && setFiles(Array.from(e.target.files))}
+                  accept={UPLOAD_ACCEPT}
+                  onChange={(e) => { if (!e.target.files) return; const { ok, rejected } = splitAllowed(Array.from(e.target.files)); if (rejected.length) window.alert(`${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}`); setFiles(ok); }}
                   className="text-sm text-muted-foreground file:bg-muted file:text-muted-foreground file:border-0 file:rounded-md file:px-4 file:py-1 hover:file:bg-muted/80 cursor-pointer"
                 />
 

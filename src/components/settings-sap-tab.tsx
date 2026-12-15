@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   apiErrorMessage,
+  useConnectSap,
+  useDisconnectSap,
+  useSapConnection,
   useSapClientConfigs,
   useSapSettings,
   useUpdateSapClientConfig,
@@ -165,9 +168,85 @@ function ClientConfigs() {
   );
 }
 
+function SapConnectionCard() {
+  const { data, isLoading } = useSapConnection();
+  const connect = useConnectSap();
+  const disconnect = useDisconnectSap();
+  const { toast } = useToast();
+  const [editing, setEditing] = useState(false);
+  const [endpointUrl, setEndpointUrl] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    if (data?.endpointUrl) setEndpointUrl(data.endpointUrl);
+    if (data?.username) setUsername(data.username);
+  }, [data]);
+
+  if (isLoading || !data) return <Skeleton className="h-32 w-full rounded-2xl" />;
+
+  const save = async () => {
+    try {
+      await connect.mutateAsync({ endpointUrl: endpointUrl.trim(), username: username.trim(), password });
+      setPassword("");
+      setEditing(false);
+      toast({ title: "SAP connected" });
+    } catch (err) {
+      toast({ title: "Not connected", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const showForm = !data.connected || editing;
+  return (
+    <div className="bg-card border rounded-2xl p-6 space-y-4">
+      <div>
+        <h3 className="font-semibold">Send straight to SAP</h3>
+        <p className="text-sm text-muted-foreground">
+          Log in to SAP once. "Send to SAP" on Postings &amp; Payments then creates the sales orders directly, no Excel upload.
+        </p>
+      </div>
+      {data.connected && !editing && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <Badge variant="secondary">Connected</Badge>
+          <span>as <span className="font-medium">{data.username}</span></span>
+          <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Change login</Button>
+          <Button size="sm" variant="ghost" onClick={() => disconnect.mutate()} disabled={disconnect.isPending}>Disconnect</Button>
+          {data.lastError && <p className="w-full text-destructive">Last problem: {data.lastError}</p>}
+        </div>
+      )}
+      {showForm && (
+        <div className="grid gap-3">
+          <div className="space-y-1">
+            <Label className="text-xs">SAP sales order service address</Label>
+            <Input value={endpointUrl} onChange={(e) => setEndpointUrl(e.target.value)} placeholder="https://myXXXXXX.sapbydesign.com/sap/bc/srt/scs/sap/..." />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label className="text-xs">SAP username</Label>
+              <Input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">SAP password</Label>
+              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={save} disabled={connect.isPending || !endpointUrl.trim() || !username.trim() || !password}>
+              {connect.isPending ? "Checking with SAP..." : "Connect SAP"}
+            </Button>
+            {editing && <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>}
+          </div>
+          <p className="text-xs text-muted-foreground">The password is stored encrypted. If you change it in SAP, connect again here.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SapTab() {
   return (
     <div className="space-y-6">
+      <SapConnectionCard />
       <GlobalDefaults />
       <ClientConfigs />
     </div>

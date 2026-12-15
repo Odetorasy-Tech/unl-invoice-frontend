@@ -2,7 +2,7 @@
 // files for it), what SAP has posted, and what is still unpaid.
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Loader2, Send } from "lucide-react";
+import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Loader2, Send, ShieldCheck } from "lucide-react";
 import {
   apiErrorMessage,
   sapBatchDownloadUrl,
@@ -16,6 +16,7 @@ import {
   useSapBatches,
   useSapPreview,
   useSapConnection,
+  useSapCatalog,
   useSendToSap,
   type SapDirectResult,
   type PendingPostingRow,
@@ -140,15 +141,58 @@ function PendingPostings() {
   const markPosted = useMarkPosted();
   const { data: sapConn } = useSapConnection();
   const sendToSap = useSendToSap();
+  const { data: catalog } = useSapCatalog();
   const [sendDone, setSendDone] = useState(0);
   const [sendResults, setSendResults] = useState<SapDirectResult[] | null>(null);
+  // Send to SAP: confirm screen with each line's amount and project task (tasks can be changed here)
+  const [confirm, setConfirm] = useState<SapPreview | null>(null);
+  const [lineTasks, setLineTasks] = useState<Record<string, string[]>>({});
+  const [attachPdf, setAttachPdf] = useState(true);
+  const [checkResults, setCheckResults] = useState<Record<string, SapDirectResult>>({});
+  const tasks = (catalog?.projectTasks ?? []).filter((t) => t.active);
 
-  const runSendToSap = async () => {
-    if (!window.confirm(`Create ${chosen.length} sales order(s) in SAP now, posting date ${postingDate || "automatic"}?`)) return;
+  const openConfirm = async () => {
+    try {
+      const plan = await previewMut.mutateAsync({ items: refs, postingDate: postingDate || null });
+      const initial: Record<string, string[]> = {};
+      plan.files.forEach((f) => {
+        initial[`${f.documentType}:${f.documentId}`] = (f.salesOrder?.items ?? []).map((i) => i.projectTask ?? "");
+      });
+      setLineTasks(initial);
+      setCheckResults({});
+      setConfirm(plan);
+    } catch (err) {
+      toast({ title: "Could not prepare", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const confirmItems = () =>
+    (confirm?.files ?? [])
+      .filter((f) => f.problems.length === 0)
+      .map((f) => ({ documentType: f.documentType, id: f.documentId, projectTasks: lineTasks[`${f.documentType}:${f.documentId}`] ?? [] }));
+
+  const runCheck = async () => {
+    const items = confirmItems();
     setSendDone(0);
     try {
-      const res = await sendToSap.mutateAsync({ items: refs, postingDate: postingDate || null, onProgress: setSendDone });
+      const res = await sendToSap.mutateAsync({ items, postingDate: postingDate || null, check: true, attachPdf, onProgress: setSendDone });
+      setCheckResults(Object.fromEntries(res.map((r) => [`${r.documentType}:${r.documentId}`, r])));
+      const ok = res.filter((r) => r.status === "OK").length;
+      toast({ title: `SAP check: ${ok} of ${res.length} OK`, description: "Nothing was saved in SAP." });
+    } catch (err) {
+      toast({ title: "Check failed", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const runSendToSap = async () => {
+    const items = confirmItems();
+    if (!items.length) return;
+    if (!window.confirm(`Create ${items.length} sales order(s) in SAP now?`)) return;
+    setSendDone(0);
+    try {
+      const res = await sendToSap.mutateAsync({ items, postingDate: postingDate || null, attachPdf, onProgress: setSendDone });
       setSendResults(res);
+      setConfirm(null);
       setSelected(new Set());
       const ok = res.filter((r) => r.status === "POSTED").length;
       toast({ title: `${ok} of ${res.length} created in SAP` });
@@ -254,9 +298,9 @@ function PendingPostings() {
           SAP upload files ({chosen.length})
         </Button>
         {sapConn?.connected ? (
-          <Button onClick={runSendToSap} disabled={chosen.length === 0 || sendToSap.isPending}>
-            {sendToSap.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-            {sendToSap.isPending ? `Sending ${sendDone}/${chosen.length}...` : `Send to SAP (${chosen.length})`}
+          <Button onClick={openConfirm} disabled={chosen.length === 0 || previewMut.isPending}>
+            {previewMut.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+            Send to SAP ({chosen.length})
           </Button>
         ) : (
           <Link href="/settings/sap" className="text-xs text-muted-foreground underline self-center">Connect SAP to send directly</Link>
@@ -265,6 +309,101 @@ function PendingPostings() {
           <CheckCircle2 className="mr-2 h-4 w-4" /> Mark posted
         </Button>
       </div>
+
+      {/* Send to SAP: confirm amounts and project tasks, check, then send */}
+      <Dialog open={!!confirm} onOpenChange={(o) => !o && !sendToSap.isPending && setConfirm(null)}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Send to SAP — confirm</DialogTitle>
+            <DialogDescription>
+              Check each line's amount (before VAT) and project task. Change a task here if needed. "Check in SAP" saves nothing.
+            </DialogDescription>
+          </DialogHeader>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Invoice</TableHead>
+                <TableHead>Product</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead className="w-[300px]">Project task</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {confirm?.files.map((f) => {
+                const key = `${f.documentType}:${f.documentId}`;
+                const check = checkResults[key];
+                const lines = f.salesOrder?.items ?? [];
+                if (f.problems.length > 0 || !f.salesOrder) {
+                  return (
+                    <TableRow key={key}>
+                      <TableCell className="font-medium">{f.invoiceNumber}</TableCell>
+                      <TableCell colSpan={3} className="text-destructive text-sm">
+                        <AlertTriangle className="inline h-4 w-4 mr-1" />
+                        {f.problems.join("; ")} — will be skipped
+                      </TableCell>
+                    </TableRow>
+                  );
+                }
+                return lines.map((line, n) => (
+                  <TableRow key={`${key}:${n}`} className={n > 0 ? "border-t-0" : ""}>
+                    {n === 0 && (
+                      <TableCell rowSpan={lines.length} className="align-top">
+                        <div className="font-medium">{f.invoiceNumber}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {f.clientName} · {f.salesOrder!.postingDate} · {f.salesOrder!.accountId}
+                        </div>
+                        {check && (
+                          <div className={`mt-1 text-xs ${check.status === "OK" || check.status === "POSTED" ? "text-green-700" : "text-destructive"}`}>
+                            {check.status === "OK" ? "SAP check OK" : check.status}
+                            {check.message ? ` — ${check.message}` : ""}
+                          </div>
+                        )}
+                      </TableCell>
+                    )}
+                    <TableCell className="font-mono">{line.productId}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      {line.amount == null ? "—" : `${f.salesOrder!.currency} ${money(line.amount)}`}
+                    </TableCell>
+                    <TableCell>
+                      <Select
+                        value={lineTasks[key]?.[n] || "__none__"}
+                        onValueChange={(v) =>
+                          setLineTasks((t) => {
+                            const next = [...(t[key] ?? lines.map(() => ""))];
+                            next[n] = v === "__none__" ? "" : v;
+                            return { ...t, [key]: next };
+                          })
+                        }
+                      >
+                        <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">No project task</SelectItem>
+                          {tasks.map((t) => <SelectItem key={t.id} value={t.code}>{t.name} ({t.code})</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </TableCell>
+                  </TableRow>
+                ));
+              })}
+            </TableBody>
+          </Table>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={attachPdf} onCheckedChange={(v) => setAttachPdf(v === true)} />
+            Attach the invoice PDF to each sales order
+          </label>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirm(null)} disabled={sendToSap.isPending}>Cancel</Button>
+            <Button variant="outline" onClick={runCheck} disabled={sendToSap.isPending || confirmItems().length === 0}>
+              {sendToSap.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+              Check in SAP
+            </Button>
+            <Button onClick={runSendToSap} disabled={sendToSap.isPending || confirmItems().length === 0}>
+              {sendToSap.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+              {sendToSap.isPending ? `Working ${sendDone}/${confirmItems().length}...` : `Send to SAP (${confirmItems().length})`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!sendResults} onOpenChange={(o) => !o && setSendResults(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">

@@ -114,14 +114,15 @@ export type SapPreview = {
       externalReference: string;
       currency: string;
       postingDate: string;
-      items: { productId: string; quantity: number }[];
+      items: { productId: string; quantity: number; itemType: string; amount: number | null; projectTask: string }[];
     };
+    warnings?: string[];
   }[];
 };
 
 export function useSapPreview() {
   return useMutation({
-    mutationFn: (data: { items: SapDocRef[]; postingDate?: string | null }) =>
+    mutationFn: (data: { items: (SapDocRef & { projectTasks?: string[] })[]; postingDate?: string | null }) =>
       customFetch<SapPreview>("/api/sap/preview", { method: "POST", body: JSON.stringify(data) }),
   });
 }
@@ -221,6 +222,8 @@ export type SapClientConfig = {
   cateringProductNgn: string;
   rigRateProductUsd: string;
   rigRateProductNgn: string;
+  /** product code -> SAP project task ID */
+  projectTasks?: Record<string, string>;
 };
 
 export function useSapSettings() {
@@ -290,31 +293,38 @@ export type SapDirectResult = {
   documentType: "INVOICE" | "LOCATION_INVOICE";
   documentId: number;
   invoiceNumber: string;
-  status: "POSTED" | "FAILED" | "SKIPPED";
+  status: "POSTED" | "FAILED" | "SKIPPED" | "OK";
   salesOrderId?: string;
   message?: string;
 };
 
-const DIRECT_CHUNK = 8;
+export type SapDirectItem = { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number; projectTasks?: string[] };
 
-/** Sends in groups of 8 (server limit). Stops early if SAP rejects the login. */
+/**
+ * One invoice per request (keeps each call inside the proxy time limit).
+ * check = SAP only checks, nothing is saved. Stops early if SAP rejects the login.
+ */
 export function useSendToSap() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
       items,
       postingDate,
+      check = false,
+      attachPdf = true,
       onProgress,
     }: {
-      items: { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number }[];
+      items: SapDirectItem[];
       postingDate: string | null;
+      check?: boolean;
+      attachPdf?: boolean;
       onProgress?: (done: number) => void;
     }) => {
       const all: SapDirectResult[] = [];
-      for (let i = 0; i < items.length; i += DIRECT_CHUNK) {
+      for (const item of items) {
         const res = await customFetch<{ results: SapDirectResult[] }>("/api/sap/direct", {
           method: "POST",
-          body: JSON.stringify({ items: items.slice(i, i + DIRECT_CHUNK), postingDate }),
+          body: JSON.stringify({ items: [item], postingDate, check, attachPdf }),
         });
         all.push(...res.results);
         onProgress?.(all.length);
@@ -342,10 +352,12 @@ export type SapProduct = {
   categories: SapCategory[];
   active: boolean;
 };
+export type SapProjectTask = { id: number; code: string; name: string; active: boolean };
 export type SapCatalog = {
   categories: { code: SapCategory; name: string }[];
   salesUnits: SapSalesUnit[];
   products: SapProduct[];
+  projectTasks: SapProjectTask[];
 };
 
 export function useSapCatalog() {
@@ -394,6 +406,29 @@ export function useDeleteSapProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => customFetch<void>(`/api/sap/products/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
+  });
+}
+
+export function useSaveSapProjectTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id?: number; data: { code: string; name: string; active?: boolean } }) =>
+      customFetch<SapProjectTask>(id ? `/api/sap/project-tasks/${id}` : "/api/sap/project-tasks", {
+        method: id ? "PUT" : "POST",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["sap-catalog"] });
+      qc.invalidateQueries({ queryKey: ["sap-client-configs"] });
+    },
+  });
+}
+
+export function useDeleteSapProjectTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => customFetch<void>(`/api/sap/project-tasks/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
   });
 }

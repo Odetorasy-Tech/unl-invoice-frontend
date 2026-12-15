@@ -1,3 +1,4 @@
+import { errorDialog } from "@/components/feedback"
 import * as React from "react"
 
 import type {
@@ -141,6 +142,15 @@ type Toast = Omit<ToasterToast, "id">
 
 function toast({ ...props }: Toast) {
   const id = genId()
+
+  // Errors get a modal, not a toast that disappears (see components/feedback.tsx).
+  if (props.variant === "destructive") {
+    errorDialog({
+      title: typeof props.title === "string" ? props.title : undefined,
+      message: props.description as React.ReactNode,
+    })
+    return { id, dismiss: () => {}, update: () => {} }
+  }
 
   const update = (props: ToasterToast) =>
     dispatch({

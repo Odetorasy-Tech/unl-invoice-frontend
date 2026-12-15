@@ -1,5 +1,8 @@
 import { Switch, Route, Router as WouterRouter } from "wouter";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Component, type ReactNode } from "react";
+import { FeedbackDialogs, errorDialog } from "@/components/feedback";
+import { apiErrorMessage } from "@/api-client";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/layout";
@@ -35,8 +38,58 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ProtectedRoute } from "@/components/protected-route";
 
-// Initialize the data fetching client
-const queryClient = new QueryClient();
+// Data fetching. A page that fails to load explains why in a modal
+// (queries can opt out with meta: { silentError: true }).
+const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (err, query) => {
+      if (query.meta?.silentError) return;
+      const status = (err as { status?: number }).status;
+      // 401: the sign-in screen takes over. 403: that part of the page is simply not shown for this role.
+      if (status === 401 || status === 403) return;
+      errorDialog({ title: "Could not load this", message: apiErrorMessage(err) });
+    },
+  }),
+  defaultOptions: {
+    queries: {
+      // don't retry what won't change by retrying (sign-in, permission, not found, bad request)
+      retry: (count, err) => {
+        const status = (err as { status?: number }).status ?? 0;
+        return status >= 500 || status === 0 ? count < 2 : false;
+      },
+    },
+  },
+});
+
+/** If a screen crashes, show a friendly message instead of a blank page. */
+class ScreenErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error(error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center p-6">
+        <div className="max-w-md text-center space-y-3">
+          <h1 className="text-xl font-semibold">This screen hit a problem</h1>
+          <p className="text-muted-foreground">
+            Nothing was lost. Reload the page to continue. If it happens again, tell support what you clicked just before.
+          </p>
+          <button
+            className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground"
+            onClick={() => window.location.reload()}
+          >
+            Reload
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
 
 function Router() {
   return (
@@ -113,10 +166,13 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <TooltipProvider>
-            <WouterRouter base={baseUrl}>
-              <Router />
-            </WouterRouter>
+            <ScreenErrorBoundary>
+              <WouterRouter base={baseUrl}>
+                <Router />
+              </WouterRouter>
+            </ScreenErrorBoundary>
             <Toaster />
+            <FeedbackDialogs />
           </TooltipProvider>
         </AuthProvider>
       </QueryClientProvider>

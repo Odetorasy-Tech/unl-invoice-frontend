@@ -1,5 +1,6 @@
 // Postings & Payments: what still needs posting to SAP (and the SAP upload
 // files for it), what SAP has posted, and what is still unpaid.
+import { confirmDialog } from "@/components/feedback";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Loader2, Send, ShieldCheck } from "lucide-react";
@@ -197,8 +198,11 @@ function PendingPostings() {
     const items = confirmItems();
     setSendDone(0);
     try {
-      const res = await sendToSap.mutateAsync({ items, postingDate: postingDate || null, check: true, attachPdf, onProgress: setSendDone });
-      setCheckResults(Object.fromEntries(res.map((r) => [`${r.documentType}:${r.documentId}`, r])));
+      setCheckResults({});
+      const res = await sendToSap.mutateAsync({
+        items, postingDate: postingDate || null, check: true, attachPdf, onProgress: setSendDone,
+        onResult: (r) => setCheckResults((c) => ({ ...c, [`${r.documentType}:${r.documentId}`]: r })),
+      });
       const ok = res.filter((r) => r.status === "OK").length;
       toast({ title: `SAP check: ${ok} of ${res.length} OK`, description: "Nothing was saved in SAP." });
     } catch (err) {
@@ -209,10 +213,18 @@ function PendingPostings() {
   const runSendToSap = async () => {
     const items = confirmItems();
     if (!items.length) return;
-    if (!window.confirm(`Create ${items.length} sales order(s) in SAP now?`)) return;
+    if (!(await confirmDialog({
+      title: `Create ${items.length} sales order${items.length === 1 ? "" : "s"} in SAP now?`,
+      description: "They are sent one at a time. Invoices already in SAP are skipped.",
+      confirmText: "Send to SAP",
+    }))) return;
     setSendDone(0);
     try {
-      const res = await sendToSap.mutateAsync({ items, postingDate: postingDate || null, attachPdf, onProgress: setSendDone });
+      setCheckResults({});
+      const res = await sendToSap.mutateAsync({
+        items, postingDate: postingDate || null, attachPdf, onProgress: setSendDone,
+        onResult: (r) => setCheckResults((c) => ({ ...c, [`${r.documentType}:${r.documentId}`]: r })),
+      });
       setSendResults(res);
       setConfirm(null);
       setSelected(new Set());
@@ -334,13 +346,14 @@ function PendingPostings() {
 
       {/* Send to SAP: confirm amounts, check, then send */}
       <Dialog open={!!confirm} onOpenChange={(o) => !o && !sendToSap.isPending && setConfirm(null)}>
-        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-6xl w-[95vw] max-h-[90vh] flex flex-col">
           <DialogHeader>
-            <DialogTitle>Send to SAP — confirm</DialogTitle>
+            <DialogTitle>Send to SAP — {confirmItems().length} of {confirm?.files.length ?? 0} invoices ready</DialogTitle>
             <DialogDescription>
-              Check each line's amount (before VAT). "Check in SAP" saves nothing.
+              Check each line's amount (before VAT). "Check in SAP" saves nothing. Invoices go one at a time; results show as they come.
             </DialogDescription>
           </DialogHeader>
+          <div className="flex-1 overflow-y-auto border rounded-md">
           <Table>
             <TableHeader>
               <TableRow>
@@ -375,7 +388,7 @@ function PendingPostings() {
                         </div>
                         {check && (
                           <div className={`mt-1 text-xs ${check.status === "OK" || check.status === "POSTED" ? "text-green-700" : "text-destructive"}`}>
-                            {check.status === "OK" ? "SAP check OK" : check.status}
+                            {check.status === "OK" ? "SAP check OK" : check.status === "POSTED" ? `Created: SO ${check.salesOrderId}` : check.status}
                             {check.message ? ` — ${check.message}` : ""}
                           </div>
                         )}
@@ -390,6 +403,7 @@ function PendingPostings() {
               })}
             </TableBody>
           </Table>
+          </div>
           {diagnosis && (
             <div className="rounded-md border p-3 text-sm space-y-1">
               <p className="font-medium">Find the cause — {confirmItems()[0] ? confirm?.files.find((f) => f.documentId === confirmItems()[0].id)?.invoiceNumber : ""} (nothing saved)</p>

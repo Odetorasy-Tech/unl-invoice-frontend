@@ -1,3 +1,4 @@
+import { errorDialog } from "@/components/feedback";
 import { apiUrl, getLocationInvoice } from "@/api-client";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { useState, useEffect, useRef } from "react";
@@ -522,7 +523,7 @@ export default function LocationInvoiceCreatePage() {
                   type="file"
                   multiple
                   accept={UPLOAD_ACCEPT}
-                  onChange={(e) => { if (!e.target.files) return; const { ok, rejected } = splitAllowed(Array.from(e.target.files)); if (rejected.length) window.alert(`${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}`); setFiles(ok); }}
+                  onChange={(e) => { if (!e.target.files) return; const { ok, rejected } = splitAllowed(Array.from(e.target.files)); if (rejected.length) errorDialog({ title: "Some files were not added", message: `${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}` }); setFiles(ok); }}
                   className="text-sm text-muted-foreground file:bg-muted file:text-muted-foreground file:border-0 file:rounded-md file:px-4 file:py-1 hover:file:bg-muted/80 cursor-pointer"
                 />
 

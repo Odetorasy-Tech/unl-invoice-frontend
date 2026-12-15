@@ -1,3 +1,4 @@
+import { errorDialog } from "@/components/feedback";
 import { apiUrl, getInvoice } from "@/api-client";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
@@ -814,7 +815,7 @@ savedIdRef.current = targetId;
 
                 <div className="space-y-2 pt-2 border-t mt-4">
                   <label className="flex items-center gap-2 text-sm font-medium"><Paperclip className="h-4 w-4" />Attach Documents</label>
-                  <Input type="file" multiple accept={UPLOAD_ACCEPT} onChange={(e) => { if (e.target.files) { const { ok, rejected } = splitAllowed(Array.from(e.target.files)); if (rejected.length) window.alert(`${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}`); setFiles(ok); } }} className="text-sm text-muted-foreground file:bg-muted file:text-muted-foreground file:border-0 file:rounded-md file:px-4 file:py-1 hover:file:bg-muted/80 cursor-pointer" />
+                  <Input type="file" multiple accept={UPLOAD_ACCEPT} onChange={(e) => { if (e.target.files) { const { ok, rejected } = splitAllowed(Array.from(e.target.files)); if (rejected.length) errorDialog({ title: "Some files were not added", message: `${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}` }); setFiles(ok); } }} className="text-sm text-muted-foreground file:bg-muted file:text-muted-foreground file:border-0 file:rounded-md file:px-4 file:py-1 hover:file:bg-muted/80 cursor-pointer" />
                   <p className="text-[11px] text-muted-foreground">You can select and attach multiple files simultaneously (PDF, PNG, JPG).</p>
                   {files.length > 0 && (
                     <div className="mt-2 space-y-1">

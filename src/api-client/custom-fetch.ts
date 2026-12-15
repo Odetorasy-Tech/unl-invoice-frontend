@@ -122,32 +122,37 @@ function getStringField(value: unknown, key: string): string | undefined {
   return trimmed === "" ? undefined : trimmed;
 }
 
-// Fixed the syntax error here
-function truncate(text: string, maxLength = 300): string {
-  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text;
+/**
+ * What the user sees when a request fails: the server's own message when it
+ * has one, otherwise a plain explanation for the status. Never "HTTP 500".
+ */
+export function friendlyHttpMessage(status: number, data: unknown): string {
+  const server =
+    getStringField(data, "error") ??
+    getStringField(data, "message") ??
+    getStringField(data, "detail") ??
+    getStringField(data, "error_description");
+  const looksTechnical = (t?: string) =>
+    !t || /<html|<!doctype|traceback|exception|stack|^http \d{3}/i.test(t) || t.length > 500;
+
+  if (server && !looksTechnical(server)) return server;
+  if (status === 0) return "Can't reach the server. Check your internet connection and try again.";
+  if (status === 400 || status === 422) return "Some of the details are not right. Check the form and try again.";
+  if (status === 401) return "You are signed out. Please sign in again.";
+  if (status === 403) return "You don't have permission to do this. Ask an admin if you need it.";
+  if (status === 404) return "We could not find that. It may have been deleted or moved.";
+  if (status === 409) return "Someone else changed this at the same time. Refresh the page and try again.";
+  if (status === 413) return "That is too big to upload. Use a smaller file or fewer files.";
+  if (status === 429) return "Too many tries. Wait a little, then try again.";
+  if (status === 502 || status === 503 || status === 504)
+    return "The server took too long to answer or is restarting. Wait a minute and try again. Check first that nothing was saved twice.";
+  if (status >= 500) return "Something went wrong on our side. Please try again. If it keeps happening, tell support.";
+  return "Something went wrong. Please try again.";
 }
 
 function buildErrorMessage(response: Response, data: unknown): string {
-  const prefix = `HTTP ${response.status} ${response.statusText}`;
-
-  if (typeof data === "string") {
-    const text = data.trim();
-    return text ? `${prefix}: ${truncate(text)}` : prefix;
-  }
-
-  const title = getStringField(data, "title");
-  const detail = getStringField(data, "detail");
-  const message =
-    getStringField(data, "message") ??
-    getStringField(data, "error_description") ??
-    getStringField(data, "error");
-
-  if (title && detail) return `${prefix}: ${title} — ${detail}`;
-  if (detail) return `${prefix}: ${detail}`;
-  if (message) return `${prefix}: ${message}`;
-  if (title) return `${prefix}: ${title}`;
-
-  return prefix;
+  const text = typeof data === "string" ? { error: data.trim() } : data;
+  return friendlyHttpMessage(response.status, text);
 }
 
 export class ApiError<T = unknown> extends Error {
@@ -337,7 +342,13 @@ export async function customFetch<T = unknown>(
 
   const requestInfo = { method, url: resolveUrl(input) };
 
-  const response = await fetch(input, { credentials: "include", ...init, method, headers });
+  let response: Response;
+  try {
+    response = await fetch(input, { credentials: "include", ...init, method, headers });
+  } catch {
+    // network down, DNS, CORS, request cancelled...
+    throw new Error(friendlyHttpMessage(0, null));
+  }
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

@@ -1,4 +1,5 @@
 // Scheduled jobs: Monday report, overdue reminders, weekly SAP batch.
+import { confirmDialog } from "@/components/feedback";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   apiErrorMessage,
@@ -83,7 +84,7 @@ export function AutomationsTab() {
   };
 
   const run = async (job: JobName, label: string) => {
-    if (!window.confirm(`Run "${label}" now? Emails go out straight away.`)) return;
+    if (!(await confirmDialog({ title: `Run "${label}" now?`, description: "Emails go out straight away.", confirmText: "Run now" }))) return;
     try {
       const res = await runJob.mutateAsync(job);
       toast({ title: `${label}: done`, description: JSON.stringify(res).slice(0, 300) });

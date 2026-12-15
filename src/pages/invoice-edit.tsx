@@ -7,6 +7,7 @@
 // Register in your router:
 //   <Route path="/invoices/:id/edit" component={InvoiceEditPage} />
 //   <Route path="/invoices/:id/copy" component={InvoiceEditPage} />
+import { errorDialog } from "@/components/feedback";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { useLocation, useRoute } from "wouter";
@@ -332,7 +333,7 @@ export default function InvoiceEditPage() {
   const addFiles = (picked: FileList | null) => {
     if (!picked) return;
     const { ok, rejected } = splitAllowed(Array.from(picked));
-    if (rejected.length) window.alert(`${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}`);
+    if (rejected.length) errorDialog({ title: "Some files were not added", message: `${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}` });
     setFiles((prev) => {
       const key = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
       const seen = new Set(prev.map(key));

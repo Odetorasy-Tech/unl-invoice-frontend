@@ -1,7 +1,7 @@
 // Hooks for the new backend endpoints: default bank accounts per client,
 // email settings, per-client email templates, and sending documents by email.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { customFetch } from "./custom-fetch";
+import { customFetch, friendlyHttpMessage } from "./custom-fetch";
 import { getListClientsQueryKey } from "./generated/api";
 
 // ── Default bank account per client per currency ─────────────────────────
@@ -246,9 +246,16 @@ export function parseEmailList(text: string): string[] {
 }
 
 /** Best-effort message from the API's {"error": "..."} body. */
-export function apiErrorMessage(err: unknown, fallback = "Something went wrong"): string {
-  const data = (err as { data?: { error?: string } } | null)?.data;
-  return data?.error || (err instanceof Error ? err.message : fallback);
+/** A message the user can act on, for any error (never "HTTP 500"). */
+export function apiErrorMessage(err: unknown, fallback = "Something went wrong. Please try again."): string {
+  const e = err as { status?: number; data?: unknown; message?: string } | null;
+  if (e && typeof e.status === "number") return friendlyHttpMessage(e.status, e.data ?? null);
+  const data = (e?.data ?? null) as { error?: string } | null;
+  if (data?.error) return friendlyHttpMessage(400, data);
+  const msg = err instanceof Error ? err.message : "";
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(msg)) return friendlyHttpMessage(0, null);
+  if (!msg || /^HTTP \d{3}|undefined|null|is not a function|cannot read/i.test(msg)) return fallback;
+  return msg;
 }
 
 

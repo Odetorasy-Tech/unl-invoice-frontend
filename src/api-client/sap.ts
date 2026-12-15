@@ -122,7 +122,7 @@ export type SapPreview = {
 
 export function useSapPreview() {
   return useMutation({
-    mutationFn: (data: { items: (SapDocRef & { projectTasks?: string[] })[]; postingDate?: string | null }) =>
+    mutationFn: (data: { items: SapDocRef[]; postingDate?: string | null }) =>
       customFetch<SapPreview>("/api/sap/preview", { method: "POST", body: JSON.stringify(data) }),
   });
 }
@@ -222,8 +222,6 @@ export type SapClientConfig = {
   cateringProductNgn: string;
   rigRateProductUsd: string;
   rigRateProductNgn: string;
-  /** product code -> SAP project task ID */
-  projectTasks?: Record<string, string>;
 };
 
 export function useSapSettings() {
@@ -300,7 +298,7 @@ export type SapDirectResult = {
 
 export type SapParts = { shipFrom: boolean; price: boolean; attach: boolean };
 
-export type SapDirectItem = { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number; projectTasks?: string[] };
+export type SapDirectItem = { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number };
 
 /**
  * One invoice per request (keeps each call inside the proxy time limit).
@@ -316,6 +314,7 @@ export function useSendToSap() {
       attachPdf = true,
       parts,
       onProgress,
+      onResult,
     }: {
       items: SapDirectItem[];
       postingDate: string | null;
@@ -324,6 +323,8 @@ export function useSendToSap() {
       /** check only: which parts to include ("Find the cause") */
       parts?: SapParts;
       onProgress?: (done: number) => void;
+      /** called after each invoice, so the screen can show results as they come */
+      onResult?: (r: SapDirectResult) => void;
     }) => {
       const all: SapDirectResult[] = [];
       for (const item of items) {
@@ -332,6 +333,7 @@ export function useSendToSap() {
           body: JSON.stringify({ items: [item], postingDate, check, attachPdf, parts }),
         });
         all.push(...res.results);
+        res.results.forEach((r) => onResult?.(r));
         onProgress?.(all.length);
         if (res.results.some((r) => r.status === "FAILED" && /login failed/i.test(r.message ?? ""))) break;
       }
@@ -357,12 +359,10 @@ export type SapProduct = {
   categories: SapCategory[];
   active: boolean;
 };
-export type SapProjectTask = { id: number; code: string; name: string; active: boolean };
 export type SapCatalog = {
   categories: { code: SapCategory; name: string }[];
   salesUnits: SapSalesUnit[];
   products: SapProduct[];
-  projectTasks: SapProjectTask[];
 };
 
 export function useSapCatalog() {
@@ -411,29 +411,6 @@ export function useDeleteSapProduct() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => customFetch<void>(`/api/sap/products/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
-  });
-}
-
-export function useSaveSapProjectTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, data }: { id?: number; data: { code: string; name: string; active?: boolean } }) =>
-      customFetch<SapProjectTask>(id ? `/api/sap/project-tasks/${id}` : "/api/sap/project-tasks", {
-        method: id ? "PUT" : "POST",
-        body: JSON.stringify(data),
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["sap-catalog"] });
-      qc.invalidateQueries({ queryKey: ["sap-client-configs"] });
-    },
-  });
-}
-
-export function useDeleteSapProjectTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => customFetch<void>(`/api/sap/project-tasks/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
   });
 }

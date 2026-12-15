@@ -1,3 +1,4 @@
+import { confirmDialog } from "@/components/feedback";
 import { useEffect, useState } from "react";
 import {
   useListClients,
@@ -993,9 +994,12 @@ function DeleteLocationButton({ location }: { location: Location }) {
 
   const handleDelete = async () => {
     if (
-      !window.confirm(
-        `Delete "${location.name}"? This removes its rates, catering prices, and payment splits. This can't be undone.`,
-      )
+      !(await confirmDialog({
+        title: `Delete "${location.name}"?`,
+        description: "This removes its rates, catering prices, and payment splits. This can't be undone.",
+        confirmText: "Delete",
+        destructive: true,
+      }))
     ) {
       return;
     }

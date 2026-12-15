@@ -1,4 +1,5 @@
 // Client emails waiting for a supervisor, and the approve / reject screen.
+import { confirmDialog } from "@/components/feedback";
 import { useEffect, useState } from "react";
 import { Link, useRoute } from "wouter";
 import { CheckCircle2, Loader2, Paperclip, ShieldCheck, XCircle } from "lucide-react";
@@ -56,7 +57,11 @@ function ApprovalList() {
 
   const sendApproved = async () => {
     const ids = [...picked];
-    if (!window.confirm(`${ids.length} approved email(s) will go to the clients now. Continue?`)) return;
+    if (!(await confirmDialog({
+      title: `Send ${ids.length} approved email${ids.length === 1 ? "" : "s"} to the clients?`,
+      description: "They go out now. Only send what your supervisor has approved.",
+      confirmText: "Send now",
+    }))) return;
     setDone(0);
     try {
       const res = await sendMany.mutateAsync({ ids, onProgress: setDone });
@@ -173,7 +178,11 @@ function ApprovalDetail({ id }: { id: number }) {
   const editable = !!a.canDecide;
 
   const doApprove = async () => {
-    if (!window.confirm(`Supervisor approved? This sends the email to ${parseEmailList(to).join(", ")} now.`)) return;
+    if (!(await confirmDialog({
+      title: "Supervisor approved?",
+      description: `This sends the email to ${parseEmailList(to).join(", ")} now.`,
+      confirmText: "Send to client",
+    }))) return;
     try {
       await approve.mutateAsync({ id, data: { to: parseEmailList(to), cc: parseEmailList(cc), subject, body, note } });
       toast({ title: "Approved and sent to the client" });

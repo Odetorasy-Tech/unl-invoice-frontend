@@ -94,7 +94,8 @@ export async function generateInvoicePdfBytes(
   const isHPtp = clientCode === "HPTP" || clientCode === "H-PTP";
   const isRenOrSnepco = isRen || isSnepco;
   const markupPct = invoice.markupPercent ?? 10;
-  const hasMarkup = markupPct > 0;
+  const fixedMarkup = Number((invoice as any).markupAmount) > 0; // a set markup value, not a percentage
+  const hasMarkup = markupPct > 0 || fixedMarkup;
   const lineItems = (invoice.lineItems || []) as LineItem[];
 
   const snapshot = (invoice.bankAccountSnapshot ?? {}) as Record<string, any>;
@@ -281,7 +282,7 @@ export async function generateInvoicePdfBytes(
   if (hasMarkup) {
     body.push([
       "",
-      { content: `${markupPct}% Service Charge`, styles: { fontStyle: "bold" } },
+      { content: fixedMarkup ? "Service Charge" : `${markupPct}% Service Charge`, styles: { fontStyle: "bold" } },
       "",
       "",
       { content: fmt(invoice.serviceCharge), styles: { halign: "right", fontStyle: "bold" } },

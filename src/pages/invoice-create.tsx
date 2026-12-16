@@ -120,6 +120,7 @@ const invoiceSchema = z.object({
   preparedBy: z.string().optional().nullable(),
   currency: z.enum(["NGN", "USD"]),
   markupPercent: z.number(),
+  markupAmount: z.number().nullable().optional(),
   applyVatOnSubtotal: z.boolean().default(false),
   description: z.string().optional(),
   lineItems: z.array(lineItemSchema).min(1, "At least one line item is required"),
@@ -179,6 +180,7 @@ export default function InvoiceCreatePage() {
       preparedBy: "",
       currency: "NGN",
       markupPercent: 10,
+      markupAmount: null,
       applyVatOnSubtotal: false,
       description: "",
       paymentMode: "single",
@@ -393,10 +395,12 @@ export default function InvoiceCreatePage() {
 
   const lineItems = form.watch("lineItems");
   const markupPercent = form.watch("markupPercent");
+  const markupAmount = form.watch("markupAmount") ?? null;
   const applyVatOnSubtotal = form.watch("applyVatOnSubtotal");
+  const hasMarkup = markupPercent > 0 || (markupAmount ?? 0) > 0;
 
   const subTotalA = lineItems.reduce((sum, item) => sum + (item.qty || 0) * (item.rate || 0), 0);
-  const serviceCharge = subTotalA * ((markupPercent || 0) / 100);
+  const serviceCharge = (markupAmount ?? 0) > 0 ? (markupAmount as number) : subTotalA * ((markupPercent || 0) / 100);
   const subTotalB = subTotalA + serviceCharge;
 
   let vat = 0;
@@ -448,6 +452,7 @@ export default function InvoiceCreatePage() {
       ...(splits && !isProforma ? { splits } : {}),
       rigWellName: apiData.rigWellName ?? "",
       markupPercent: apiData.markupPercent,
+      ...({ markupAmount: apiData.markupAmount ?? null } as any),
       lineItems: totalLineItems,
       applyVatOnSubtotal,
       ...preparedByPayload(preparedBy),
@@ -456,7 +461,7 @@ export default function InvoiceCreatePage() {
     // Possible duplicate? (same client + period + total, or same client + PO + period)
     if (!isProforma) {
       try {
-        const total = calcTotals({ lineItems: totalLineItems, markupPercent: apiData.markupPercent, applyVatOnSubtotal }).total;
+        const total = calcTotals({ lineItems: totalLineItems, markupPercent: apiData.markupPercent, markupAmount: apiData.markupAmount, applyVatOnSubtotal }).total;
         const dups = await findDuplicateInvoices({
           clientId: apiData.clientId, period: apiData.period, total, poNumber: apiData.poNumber, currency: apiData.currency,
         });
@@ -732,9 +737,12 @@ savedIdRef.current = targetId;
                     <FormControl>
                       <MarkupSelect
                         value={field.value}
-                        onChange={(num) => {
-                          field.onChange(num);
-                          if (num > 0) form.setValue("applyVatOnSubtotal", false);
+                        amount={form.watch("markupAmount") ?? null}
+                        currencySymbol={currencySymbol}
+                        onChange={({ percent, amount }) => {
+                          field.onChange(percent);
+                          form.setValue("markupAmount", amount);
+                          if (percent > 0 || amount) form.setValue("applyVatOnSubtotal", false);
                         }}
                       />
                     </FormControl>
@@ -742,7 +750,7 @@ savedIdRef.current = targetId;
                   </FormItem>
                 )} />
 
-                {markupPercent === 0 && (
+                {!hasMarkup && (
                   <FormField control={form.control} name="applyVatOnSubtotal" render={({ field }) => (
                     <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-3 bg-muted/20">
                       <FormControl>
@@ -937,10 +945,10 @@ savedIdRef.current = targetId;
                     <span className="font-medium">{currencySymbol}{subTotalA.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
 
-                  {markupPercent > 0 ? (
+                  {hasMarkup ? (
                     <>
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">{markupPercent}% Service Charge:</span>
+                        <span className="text-muted-foreground">{markupAmount ? "Service Charge" : `${markupPercent}% Service Charge`}:</span>
                         <span className="font-medium">{currencySymbol}{serviceCharge.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                       </div>
                       <div className="flex justify-between border-t pt-2">

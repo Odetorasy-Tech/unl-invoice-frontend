@@ -89,6 +89,7 @@ const invoiceSchema = z.object({
   preparedBy: z.string().optional().nullable(),
   currency: z.enum(["NGN", "USD"]),
   markupPercent: z.number(),
+  markupAmount: z.number().nullable().optional(),
   applyVatOnSubtotal: z.boolean().default(false),
   description: z.string().optional().nullable(),
   lineItems: z.array(lineItemSchema).min(1, "At least one line item is required"),
@@ -123,6 +124,7 @@ const EMPTY_VALUES: FormValues = {
   preparedBy: "",
   currency: "NGN",
   markupPercent: 10,
+  markupAmount: null,
   applyVatOnSubtotal: false,
   description: "",
   paymentMode: "single",
@@ -177,6 +179,7 @@ function invoiceToFormValues(invoice: any, clients: any[], mode: "edit" | "copy"
     preparedBy: mode === "copy" ? "" : invoice.preparedBy ?? "",
     currency: invoice.currency ?? "NGN",
     markupPercent: toNum(invoice.markupPercent, 0),
+    markupAmount: (invoice as any).markupAmount != null ? toNum((invoice as any).markupAmount) : null,
     applyVatOnSubtotal: !!invoice.applyVatOnSubtotal,
     description: invoice.description ?? "",
     lineItems: (invoice.lineItems?.length ? invoice.lineItems : EMPTY_VALUES.lineItems).map((li: any, idx: number) => {
@@ -267,6 +270,8 @@ export default function InvoiceEditPage() {
   const watchedSplits = form.watch("splits") || [];
   const lineItems = form.watch("lineItems");
   const markupPercent = form.watch("markupPercent");
+  const markupAmount = form.watch("markupAmount") ?? null;
+  const hasMarkup = toNum(markupPercent) > 0 || toNum(markupAmount) > 0;
   const applyVatOnSubtotal = form.watch("applyVatOnSubtotal");
   const watchedNumber = form.watch("invoiceNumber");
   const selectedBankId = Number(form.watch("bankAccountId")) || 0;
@@ -303,8 +308,8 @@ export default function InvoiceEditPage() {
 
   const splitsPercentTotal = watchedSplits.reduce((s, x) => s + toNum(x?.percent), 0);
   const { subTotalA, serviceCharge, subTotalB, vat, total } = useMemo(
-    () => calcTotals({ lineItems, markupPercent, applyVatOnSubtotal }),
-    [lineItems, markupPercent, applyVatOnSubtotal],
+    () => calcTotals({ lineItems, markupPercent, markupAmount, applyVatOnSubtotal }),
+    [lineItems, markupPercent, markupAmount, applyVatOnSubtotal],
   );
   const sym = currencySymbol(watchedCurrency);
 
@@ -633,9 +638,12 @@ export default function InvoiceEditPage() {
                     <FormControl>
                       <MarkupSelect
                         value={toNum(field.value)}
-                        onChange={(num) => {
-                          field.onChange(num);
-                          if (num > 0) form.setValue("applyVatOnSubtotal", false);
+                        amount={markupAmount}
+                        currencySymbol={sym}
+                        onChange={({ percent, amount }) => {
+                          field.onChange(percent);
+                          form.setValue("markupAmount", amount);
+                          if (percent > 0 || amount) form.setValue("applyVatOnSubtotal", false);
                         }}
                       />
                     </FormControl>
@@ -643,7 +651,7 @@ export default function InvoiceEditPage() {
                   </FormItem>
                 )} />
 
-                {toNum(markupPercent) === 0 && (
+                {!hasMarkup && (
                   <FormField control={form.control} name="applyVatOnSubtotal" render={({ field }) => (
                     <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-3 bg-muted/20">
                       <FormControl>
@@ -830,9 +838,9 @@ export default function InvoiceEditPage() {
               <div className="mt-6 flex justify-end">
                 <div className="w-full sm:w-80 space-y-2 text-sm">
                   <div className="flex justify-between"><span className="text-muted-foreground">Sub Total A:</span><span className="font-medium">{sym}{fmtMoney(subTotalA)}</span></div>
-                  {toNum(markupPercent) > 0 ? (
+                  {hasMarkup ? (
                     <>
-                      <div className="flex justify-between"><span className="text-muted-foreground">{toNum(markupPercent)}% Service Charge:</span><span className="font-medium">{sym}{fmtMoney(serviceCharge)}</span></div>
+                      <div className="flex justify-between"><span className="text-muted-foreground">{markupAmount ? "Service Charge" : `${toNum(markupPercent)}% Service Charge`}:</span><span className="font-medium">{sym}{fmtMoney(serviceCharge)}</span></div>
                       <div className="flex justify-between border-t pt-2"><span className="font-medium">Sub Total B:</span><span className="font-medium">{sym}{fmtMoney(subTotalB)}</span></div>
                       <div className="flex justify-between"><span className="text-muted-foreground">7.5% VAT (on service charge):</span><span className="font-medium">{sym}{fmtMoney(vat)}</span></div>
                     </>

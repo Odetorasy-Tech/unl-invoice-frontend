@@ -73,7 +73,8 @@ export function InvoiceTemplate({
   const isEssoPaidToHelix =
     isEsso && (invoice.invoiceNumber || "").toUpperCase().startsWith("HEGES");
   const markupPct = invoice.markupPercent ?? 10;
-  const hasMarkup = markupPct > 0;
+  const fixedMarkup = Number((invoice as any).markupAmount) > 0; // a set markup value, not a percentage
+  const hasMarkup = markupPct > 0 || fixedMarkup;
   const lineItems = (invoice.lineItems || []) as LineItem[];
   const showPoBlock = invoice.invoiceType === "PO" || invoice.invoiceType === "NON_PO";
   const showSeOrRigWellRow = !!(invoice.seNumber || invoice.rigWellName);
@@ -339,7 +340,7 @@ export function InvoiceTemplate({
               <tr>
                 <td style={{ ...td(), borderRight: "inherit" }}></td>
                 <td colSpan={2} style={td({ fontWeight: "bold" })}>
-                  {markupPct}% Service Charge
+                  {fixedMarkup ? "Service Charge" : `${markupPct}% Service Charge`}
                 </td>
                 <td style={{ ...td(), borderRight: "inherit" }}></td>
                 <td style={td({ textAlign: "right", fontWeight: "bold" })}>

@@ -122,12 +122,15 @@ export function allocateInvoiceNumbers(
 export interface TotalsInput {
   lineItems: Array<{ qty?: unknown; rate?: unknown }>;
   markupPercent?: unknown;
+  /** a set markup value instead of a percentage */
+  markupAmount?: unknown;
   applyVatOnSubtotal?: boolean;
 }
 
-export function calcTotals({ lineItems, markupPercent, applyVatOnSubtotal }: TotalsInput) {
+export function calcTotals({ lineItems, markupPercent, markupAmount, applyVatOnSubtotal }: TotalsInput) {
   const subTotalA = lineItems.reduce((s, i) => s + toNum(i.qty) * toNum(i.rate), 0);
-  const serviceCharge = subTotalA * (toNum(markupPercent) / 100);
+  const fixed = toNum(markupAmount);
+  const serviceCharge = fixed > 0 ? fixed : subTotalA * (toNum(markupPercent) / 100);
   const subTotalB = subTotalA + serviceCharge;
   let vat = 0;
   if (serviceCharge > 0) vat = serviceCharge * 0.075;

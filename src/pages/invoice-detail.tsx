@@ -1,3 +1,4 @@
+import { DocSizeBadge } from "@/components/doc-size-badge";
 import { apiUrl } from "@/api-client";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
 import { Copy, Mail } from "lucide-react";
@@ -852,7 +853,10 @@ export default function InvoiceDetail() {
               )}
             </CardContent>
           </Card>
+          </>
+          )}
 
+          {/* Supporting documents: shown for invoices and pro formas */}
           <Card>
             <CardHeader className="border-b bg-muted/20">
               <CardTitle className="text-lg flex items-center gap-2">
@@ -894,6 +898,7 @@ export default function InvoiceDetail() {
                           >
                             {doc.contentType.split("/")[1]}
                           </Badge>
+                          <DocSizeBadge doc={doc} />
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0 ml-2">
@@ -973,6 +978,7 @@ export default function InvoiceDetail() {
             </CardContent>
           </Card>
 
+
           <Card className="border-destructive/20 bg-destructive/5">
             <CardContent className="pt-6">
               <div className="flex items-start justify-between">
@@ -1011,8 +1017,6 @@ export default function InvoiceDetail() {
               </div>
             </CardContent>
           </Card>
-          </>
-          )}
         </div>
       </div>
 

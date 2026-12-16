@@ -1,3 +1,4 @@
+import { DocSizeBadge } from "@/components/doc-size-badge";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useLocation, useParams } from "wouter";
 import { WccServiceEntries } from "@/components/wcc-service-entries";
@@ -849,7 +850,7 @@ export default function WccDetail() {
                       )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium" title={doc.filename}>{doc.filename}</p>
-                        <Badge variant="secondary" className="px-1 py-0 text-[10px]">{doc.contentType.split("/")[1]}</Badge>
+                        <Badge variant="secondary" className="px-1 py-0 text-[10px]">{doc.contentType.split("/")[1]}</Badge>{" "}<DocSizeBadge doc={doc} />
                       </div>
                       <Button
                         variant="ghost"

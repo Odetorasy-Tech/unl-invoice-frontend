@@ -1,3 +1,4 @@
+import { DocSizeBadge } from "@/components/doc-size-badge";
 import { apiUrl } from "@/api-client";
 import { useLocation, useParams, Link } from "wouter";
 import { generateLocationInvoicePdfBytes } from "@/lib/generateLocationInvoicePdf";
@@ -924,6 +925,7 @@ export default function LocationInvoiceDetail() {
                           >
                             {doc.contentType.split("/")[1]}
                           </Badge>
+                          <DocSizeBadge doc={doc} />
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0 ml-2">

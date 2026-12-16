@@ -1,3 +1,4 @@
+import { DocSizeBadge } from "@/components/doc-size-badge";
 import { useRef, useState } from "react";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { ArrowDown, ArrowUp, Eye, FileText, Image as ImageIcon, Loader2, Paperclip, Trash2, UploadCloud } from "lucide-react";
@@ -113,7 +114,7 @@ export function SupportingDocuments({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium" title={doc.filename}>{doc.filename}</p>
-                  <p className="text-xs text-muted-foreground">Page group {idx + 2} · {doc.contentType.split("/")[1]?.toUpperCase()}</p>
+                  <p className="text-xs text-muted-foreground">Page group {idx + 2} · {doc.contentType.split("/")[1]?.toUpperCase()} <DocSizeBadge doc={doc} /></p>
                 </div>
                 <div className="flex w-full shrink-0 items-center justify-end border-t pt-1 sm:w-auto sm:border-0 sm:pt-0">
                   <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => view(doc)} disabled={openingId === doc.id} aria-label={`View ${doc.filename}`}>

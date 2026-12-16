@@ -19,9 +19,9 @@ export function EmailHistory({
   const { data = [], isLoading } = useEmailHistory(documentType, documentId);
   return (
     <Card>
-      <CardHeader className="border-b bg-muted/20 flex flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-lg flex items-center gap-2">
-          <Mail className="h-5 w-5 text-muted-foreground" /> Emails
+      <CardHeader className="border-b flex flex-row items-center justify-between space-y-0">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Mail className="h-4 w-4 text-muted-foreground" /> Emails
         </CardTitle>
         {onResend && data.length > 0 && (
           <Button variant="outline" size="sm" onClick={onResend}>

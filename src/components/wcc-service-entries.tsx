@@ -75,9 +75,9 @@ export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId
 
   return (
     <Card>
-      <CardHeader className="border-b bg-muted/20 flex flex-row items-start justify-between gap-3 space-y-0">
+      <CardHeader className="border-b flex flex-row items-start justify-between gap-3 space-y-0">
         <div>
-          <CardTitle className="text-lg">Service entries (SE)</CardTitle>
+          <CardTitle className="text-base">Service entries (SE)</CardTitle>
           <CardDescription className="text-xs">SEs raised from this WCC, and the invoices billed on each.</CardDescription>
         </div>
         <div className="flex gap-2">

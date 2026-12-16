@@ -6,7 +6,24 @@ import { Check, ChevronDown, ChevronUp } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-const Select = SelectPrimitive.Root
+// Radix fires onValueChange("") when a saved value is loaded before its options exist
+// (edit pages). That wiped client/currency on every edit. No option can have the value "",
+// so an empty change is never a real user choice: ignore it.
+function Select({ onValueChange, ...props }: React.ComponentPropsWithoutRef<typeof SelectPrimitive.Root>) {
+  return (
+    <SelectPrimitive.Root
+      {...props}
+      onValueChange={
+        onValueChange
+          ? (v: string) => {
+              if (v === "") return
+              onValueChange(v)
+            }
+          : undefined
+      }
+    />
+  )
+}
 
 const SelectGroup = SelectPrimitive.Group
 

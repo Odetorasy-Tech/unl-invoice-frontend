@@ -29,6 +29,14 @@ import {
   Mail,
 } from "lucide-react";
 import { SendEmailDialog } from "@/components/send-email-dialog";
+import { EmailHistory } from "@/components/email-history";
+import { SupportingDocuments, type SupportingDoc } from "@/components/supporting-documents";
+import { ConfirmDelete } from "@/components/list/ConfirmDelete";
+import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
+import {
+  AmountHero, DetailBody, DetailCard, DetailHeader, Field, FieldGrid, PrevNext, ToneBadge, TotalsRows,
+  daysBetween, deleteBtnClass, dueHint, prettyDate,
+} from "@/components/detail-ui";
 import { differenceInDays, isPast, parseISO } from "date-fns";
 
 import {
@@ -359,6 +367,7 @@ export default function LocationInvoiceDetail() {
     );
   };
 
+  const [confirmInvoiceDelete, setConfirmInvoiceDelete] = useState(false);
   const [docPendingDelete, setDocPendingDelete] = useState<{ id: number; filename: string } | null>(null);
 
   const handleDeleteDoc = async (docId: number) => {
@@ -401,6 +410,7 @@ export default function LocationInvoiceDetail() {
           setLocation("/invoices");
         },
         onError: () => toast({ title: "Failed to delete invoice", variant: "destructive" }),
+        onSettled: () => setConfirmInvoiceDelete(false),
       },
     );
   };
@@ -432,12 +442,14 @@ export default function LocationInvoiceDetail() {
 
   const currencySymbol = invoice.currency === "NGN" ? "₦" : "$";
   const cur = invoice.currency || "NGN";
+  const money = (n?: number | null) =>
+    `${currencySymbol}${Number(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   // bankAccountSnapshot is a point-in-time copy of the paying account, taken
   // when this invoice (or this split row) was created — it stays accurate
   // even if the account is later edited or deactivated in Settings.
   const bankSnapshot = invoice.bankAccountSnapshot as
-    | { bankName?: string; accountNumber?: string }
+    | { bankName?: string; accountNumber?: string; accountName?: string }
     | undefined;
 
   // A Location Invoice is only ever percentage-split within a single
@@ -450,184 +462,147 @@ export default function LocationInvoiceDetail() {
         .filter((inv) => inv.splitBatchId === invoice.splitBatchId && inv.id !== invoice.id)
         .sort((a, b) => a.id - b.id)
     : [];
+  const clientCode = clients.find((c) => c.id === invoice.clientId)?.code;
+  const age = daysBetween(invoice.sentDate, invoice.paid ? (invoice as any).paidDate || null : null);
+  const words = spellCurrency2(invoice.total, cur === "NGN" ? "Naira" : "Dollars", cur === "NGN" ? "Kobo" : "Cents");
+  const lineCount = invoice.kind === "RIG_RATE" ? (invoice.rateLines ?? []).length : (invoice.cateringLines ?? []).length;
+  const uploadFiles = async (picked: File[]) => {
+    if (!picked.length) return;
+    setIsUploading(true);
+    try {
+      const { uploaded, failed } = await uploadFilesConcurrently(picked);
+      await attachDocuments([id], uploaded.map(toDocInput), (invId, data) => addDocument.mutateAsync({ id: invId, data }));
+      queryClient.invalidateQueries({ queryKey: getListLocationInvoiceDocumentsQueryKey(id) });
+      if (failed.length) {
+        toast({ title: `${failed.length} file(s) failed to upload`, description: failed.map((f) => f.file.name).join(", "), variant: "destructive" });
+      }
+      if (uploaded.length) toast({ title: `${uploaded.length} document(s) uploaded` });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Upload failed", variant: "destructive" });
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
+  const thCls = "p-3";
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-20 relative">
-      <div className="overflow-hidden absolute w-0 h-0 opacity-0">
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 pb-20">
+      <div className="absolute h-0 w-0 overflow-hidden opacity-0">
         <div ref={printRef} className="w-[210mm]">
           <LocationInvoiceTemplate invoice={invoice} />
         </div>
       </div>
 
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" size="icon" onClick={() => setLocation("/invoices")}>
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex flex-wrap items-center gap-2 sm:gap-3">
-              {invoice.invoiceNumber}
-              {invoice.posted ? (
-                <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200">
-                  Posted
-                </Badge>
-              ) : (
-                <Badge variant="outline">Draft</Badge>
-              )}
-              {invoice.paid && (
-                <Badge className="bg-green-100 text-green-800 hover:bg-green-100 border-green-200">
-                  Paid
-                </Badge>
-              )}
-            </h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Created {format(new Date(invoice.createdAt), "MMM dd, yyyy")}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={() => setLocation(`/location-invoices/${id}/edit`)}>
-            <Edit className="mr-2 h-4 w-4" /> Edit
-          </Button>
-          <Button onClick={() => window.open(`/location-invoices/${id}/print`, "_blank")}>
-            <Printer className="mr-2 h-4 w-4" /> Print Preview
-          </Button>
-          {invoice.splitBatchId && (
-            <>
-              <Button variant="outline" onClick={() => setEmailOpen(true)}>
-                <Mail className="mr-2 h-4 w-4" />
+      <DetailHeader
+        backHref="/invoices"
+        backLabel="Back to location invoices"
+        title={invoice.invoiceNumber}
+        badges={
+          <>
+            {invoice.posted ? <ToneBadge tone="blue">Posted</ToneBadge> : <ToneBadge tone="gray">Not posted</ToneBadge>}
+            {invoice.paid ? <ToneBadge tone="green">Paid</ToneBadge> : <ToneBadge tone="amber">Unpaid</ToneBadge>}
+            <ToneBadge tone="gray">{invoice.kind === "RIG_RATE" ? "Rig rate" : "Catering"}</ToneBadge>
+            {isSplit && <ToneBadge tone="gray">Split {invoice.splitPercent}%</ToneBadge>}
+          </>
+        }
+        subtitle={<>{clientCode ? `${clientCode} – ` : ""}{invoice.clientName || "No client"} · {invoice.locationName}</>}
+        actions={
+          <>
+            <Button variant="outline" className="gap-2" onClick={() => window.open(`/location-invoices/${id}/print`, "_blank")}>
+              <Printer className="h-4 w-4" /> Print
+            </Button>
+            <Button variant="outline" className="gap-2" onClick={() => setLocation(`/location-invoices/${id}/edit`)}>
+              <Edit className="h-4 w-4" /> Edit
+            </Button>
+            {invoice.splitBatchId && (
+              <Button variant="outline" className="gap-2" onClick={() => setEmailOpen(true)}>
+                <Mail className="h-4 w-4" />
                 {splitSiblings.length > 0 ? `Email all ${splitSiblings.length + 1}` : "Email"}
               </Button>
-              <SendEmailDialog
-                target={{ kind: "location-batch", splitBatchId: invoice.splitBatchId }}
-                open={emailOpen}
-                onOpenChange={setEmailOpen}
-                title={
-                  splitSiblings.length > 0
-                    ? `Email ${[invoice, ...splitSiblings].map((i) => i.invoiceNumber).join(" + ")} together`
-                    : `Email invoice ${invoice.invoiceNumber}`
-                }
-              />
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* ── Secondary nav row: Prev/Next within the same Location ── */}
-      <div className="flex items-center gap-2 -mt-2">
-        {prevInvoice ? (
-          <Link href={`/location-invoices/${prevInvoice.id}`}>
-            <Button variant="ghost" size="sm" className="text-muted-foreground">
-              <ChevronLeft className="mr-1 h-3.5 w-3.5" />
-              Prev
+            )}
+            <Button className="gap-2" onClick={downloadPackage} disabled={isDownloading}>
+              {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {isDownloading ? "Preparing…" : documents.length ? `Download package (${documents.length + 1})` : "Download"}
             </Button>
-          </Link>
-        ) : (
-          <Button variant="ghost" size="sm" disabled className="text-muted-foreground opacity-50 cursor-not-allowed">
-            <ChevronLeft className="mr-1 h-3.5 w-3.5" />
-            Prev
-          </Button>
-        )}
-
-        {nextInvoice ? (
-          <Link href={`/location-invoices/${nextInvoice.id}`}>
-            <Button variant="ghost" size="sm" className="text-muted-foreground">
-              Next
-              <ChevronRight className="ml-1 h-3.5 w-3.5" />
+            <Button variant="outline" className={deleteBtnClass} onClick={() => setConfirmInvoiceDelete(true)}>
+              <Trash2 className="h-4 w-4" /> Delete
             </Button>
-          </Link>
-        ) : (
-          <Button variant="ghost" size="sm" disabled className="text-muted-foreground opacity-50 cursor-not-allowed">
-            Next
-            <ChevronRight className="ml-1 h-3.5 w-3.5" />
-          </Button>
-        )}
-      </div>
+          </>
+        }
+      />
+      {invoice.splitBatchId && (
+        <SendEmailDialog
+          target={{ kind: "location-batch", splitBatchId: invoice.splitBatchId }}
+          open={emailOpen}
+          onOpenChange={setEmailOpen}
+          title={
+            splitSiblings.length > 0
+              ? `Email ${[invoice, ...splitSiblings].map((i) => i.invoiceNumber).join(" + ")} together`
+              : `Email invoice ${invoice.invoiceNumber}`
+          }
+        />
+      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardHeader className="border-b bg-muted/20">
-              <CardTitle>Location Invoice Summary</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                <div className="min-w-0">
-                  <div className="text-sm text-muted-foreground mb-1">Date</div>
-                  <div className="font-medium break-words">
-                    {format(new Date(invoice.invoiceDate), "MMM dd, yyyy")}
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm text-muted-foreground mb-1">Kind</div>
-                  <div className="font-medium break-words">
-                    {invoice.kind === "RIG_RATE" ? "Rig Rate" : "Catering"}
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm text-muted-foreground mb-1">Location</div>
-                  <div className="font-medium break-words">{invoice.locationName}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm text-muted-foreground mb-1">Client</div>
-                  <div className="font-medium break-words">{invoice.clientName}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm text-muted-foreground mb-1">Period</div>
-                  <div className="font-medium break-words">{invoice.period}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm text-muted-foreground mb-1">Currency</div>
-                  <div className="font-medium break-words">{cur}</div>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm text-muted-foreground mb-1">Prepared By</div>
-                  <div className="font-medium break-words">{invoice.preparedBy || "—"}</div>
-                  {invoice.preparedByPosition && (
-                    <div className="text-xs text-muted-foreground break-words">{invoice.preparedByPosition}</div>
-                  )}
-                </div>
+      <PrevNext
+        prevHref={prevInvoice ? `/location-invoices/${prevInvoice.id}` : null}
+        nextHref={nextInvoice ? `/location-invoices/${nextInvoice.id}` : null}
+      />
+
+      <DetailBody
+        main={
+          <>
+            <DetailCard title="Details">
+              <div className="space-y-6">
+                <AmountHero label="Amount due" amount={money(invoice.total)} currency={cur} words={`${words} only.`} />
+                <FieldGrid>
+                  <Field label="Invoice date">{prettyDate(invoice.invoiceDate)}</Field>
+                  <Field label="Client" hint={invoice.clientName}>{clientCode || "—"}</Field>
+                  <Field label="Location">{invoice.locationName || "—"}</Field>
+                  <Field label="Kind">{invoice.kind === "RIG_RATE" ? "Rig rate" : "Catering"}</Field>
+                  <Field label="Period">{invoice.period || "—"}</Field>
+                  <Field label="Currency">{cur}</Field>
+                  <Field label="PO number" mono>{invoice.poNumber || "—"}</Field>
+                  <Field label="Service entry (SE)" mono>{invoice.seNumber || "—"}</Field>
+                  <Field label="Prepared by" hint={invoice.preparedByPosition || undefined}>{invoice.preparedBy || "—"}</Field>
+                  <Field label="Sent">{prettyDate(invoice.sentDate)}</Field>
+                  <Field label="Due date" hint={!invoice.paid && invoice.dueDate ? dueHint(invoice.dueDate) : undefined}>{prettyDate(invoice.dueDate)}</Field>
+                  <Field label={invoice.paid ? "Days to pay" : "Days since sent"}>{age == null ? "—" : `${age} day${age === 1 ? "" : "s"}`}</Field>
+                  <Field label="SAP sales order" mono>{(invoice as any).sapSalesOrderNumber || "—"}</Field>
+                  <Field label="Payment advice" mono>{invoice.paymentAdviceNumber || "—"}</Field>
+                  <Field label="Lines">{lineCount}</Field>
+                  <Field label="Created">{prettyDate(invoice.createdAt)}</Field>
+                  <Field label="Last updated">{prettyDate(invoice.updatedAt)}</Field>
+                  <Field label="Documents">{documents.length}</Field>
+                </FieldGrid>
               </div>
-            </CardContent>
-          </Card>
+            </DetailCard>
 
-          <Card>
-            <CardHeader className="border-b bg-muted/20">
-              <CardTitle>Line Items</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
+            <DetailCard title="Line items" contentClassName="p-0 pt-0">
               <div className="overflow-x-auto">
                 {invoice.kind === "RIG_RATE" ? (
                   <table className="block w-full text-sm md:table">
-                    <thead className="hidden bg-muted/50 font-medium md:table-header-group">
+                    <thead className="hidden bg-muted/40 text-xs font-medium text-muted-foreground md:table-header-group">
                       <tr>
-                        <th className="p-4 text-left w-16">S/N</th>
-                        <th className="p-4 text-left">Rate</th>
-                        <th className="p-4 text-right">Days</th>
-                        <th className="p-4 text-right">Daily Rate</th>
-                        <th className="p-4 text-right">Amount</th>
+                        <th className={`${thCls} w-16 text-left`}>S/N</th>
+                        <th className={`${thCls} text-left`}>Rate</th>
+                        <th className={`${thCls} text-right`}>Days</th>
+                        <th className={`${thCls} text-right`}>Daily rate</th>
+                        <th className={`${thCls} text-right`}>Amount</th>
                       </tr>
                     </thead>
                     <tbody className="block divide-y md:table-row-group">
                       {(invoice.rateLines ?? []).map((item, idx) => (
-                        <tr key={idx} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1 p-4 hover:bg-muted/20 md:table-row md:p-0">
-                          <td className="hidden text-muted-foreground md:table-cell md:p-4">{idx + 1}</td>
-                          <td className="col-span-2 md:table-cell md:p-4">
+                        <tr key={idx} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1 p-4 md:table-row md:p-0">
+                          <td className="hidden text-muted-foreground md:table-cell md:p-3">{idx + 1}</td>
+                          <td className="col-span-2 md:table-cell md:p-3">
                             {item.rateName}
-                            <span className="text-xs text-muted-foreground block">
-                              {item.companySharePercent}% company share
-                            </span>
+                            <span className="block text-xs text-muted-foreground">{item.companySharePercent}% company share</span>
                           </td>
-                          <td className="text-left text-xs text-muted-foreground md:table-cell md:p-4 md:text-right md:text-sm md:text-foreground"><span className="md:hidden">{item.billableDays} days × {item.dailyRate.toLocaleString()}</span><span className="hidden md:inline">{item.billableDays}</span></td>
-                          <td className="hidden md:table-cell md:p-4 md:text-right">
-                            {item.dailyRate.toLocaleString()}
-                          </td>
-                          <td className="text-right font-medium md:table-cell md:p-4">
-                            {item.amount.toLocaleString(undefined, {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
+                          <td className="text-left text-xs text-muted-foreground md:table-cell md:p-3 md:text-right md:text-sm md:text-foreground"><span className="md:hidden">{item.billableDays} days × {item.dailyRate.toLocaleString()}</span><span className="hidden md:inline">{item.billableDays}</span></td>
+                          <td className="hidden md:table-cell md:p-3 md:text-right">{item.dailyRate.toLocaleString()}</td>
+                          <td className="text-right font-medium tabular-nums md:table-cell md:p-3">
+                            {item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                         </tr>
                       ))}
@@ -635,31 +610,24 @@ export default function LocationInvoiceDetail() {
                   </table>
                 ) : (
                   <table className="block w-full text-sm md:table">
-                    <thead className="hidden bg-muted/50 font-medium md:table-header-group">
+                    <thead className="hidden bg-muted/40 text-xs font-medium text-muted-foreground md:table-header-group">
                       <tr>
-                        <th className="p-4 text-left w-16">S/N</th>
-                        <th className="p-4 text-left">Category</th>
-                        <th className="p-4 text-right">Qty</th>
-                        <th className="p-4 text-right">Unit Price</th>
-                        <th className="p-4 text-right">Amount</th>
+                        <th className={`${thCls} w-16 text-left`}>S/N</th>
+                        <th className={`${thCls} text-left`}>Category</th>
+                        <th className={`${thCls} text-right`}>Qty</th>
+                        <th className={`${thCls} text-right`}>Unit price</th>
+                        <th className={`${thCls} text-right`}>Amount</th>
                       </tr>
                     </thead>
                     <tbody className="block divide-y md:table-row-group">
                       {(invoice.cateringLines ?? []).map((item, idx) => (
-                        <tr key={idx} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1 p-4 hover:bg-muted/20 md:table-row md:p-0">
-                          <td className="hidden text-muted-foreground md:table-cell md:p-4">{idx + 1}</td>
-                          <td className="col-span-2 md:table-cell md:p-4">
-                            {CATERING_LABELS[item.category] || item.category}
-                          </td>
-                          <td className="text-left text-xs text-muted-foreground md:table-cell md:p-4 md:text-right md:text-sm md:text-foreground"><span className="md:hidden">{item.quantity} × {item.unitPrice.toLocaleString()}</span><span className="hidden md:inline">{item.quantity}</span></td>
-                          <td className="hidden md:table-cell md:p-4 md:text-right">
-                            {item.unitPrice.toLocaleString()}
-                          </td>
-                          <td className="text-right font-medium md:table-cell md:p-4">
-                            {item.amount.toLocaleString(undefined, {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
+                        <tr key={idx} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1 p-4 md:table-row md:p-0">
+                          <td className="hidden text-muted-foreground md:table-cell md:p-3">{idx + 1}</td>
+                          <td className="col-span-2 md:table-cell md:p-3">{CATERING_LABELS[item.category] || item.category}</td>
+                          <td className="text-left text-xs text-muted-foreground md:table-cell md:p-3 md:text-right md:text-sm md:text-foreground"><span className="md:hidden">{item.quantity} × {item.unitPrice.toLocaleString()}</span><span className="hidden md:inline">{item.quantity}</span></td>
+                          <td className="hidden md:table-cell md:p-3 md:text-right">{item.unitPrice.toLocaleString()}</td>
+                          <td className="text-right font-medium tabular-nums md:table-cell md:p-3">
+                            {item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                         </tr>
                       ))}
@@ -667,213 +635,42 @@ export default function LocationInvoiceDetail() {
                   </table>
                 )}
               </div>
-
-              <div className="p-4 sm:p-6 bg-muted/5 flex justify-end border-t">
-                <div className="w-full sm:w-72 space-y-3 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Sub Total:</span>
-                    <span className="font-medium">
-                      {currencySymbol}
-                      {invoice.subTotal.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </span>
-                  </div>
-                  {isSplit && (
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">
-                        {`${invoice.splitPercent}% Split:`}
-                      </span>
-                      <span className="font-medium">
-                        {currencySymbol}
-                        {invoice.splitAmount.toLocaleString(undefined, {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        })}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">7.5% VAT:</span>
-                    <span className="font-medium">
-                      {currencySymbol}
-                      {invoice.vat.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </span>
-                  </div>
-
-                  <div className="flex justify-between border-t border-primary/20 pt-3 text-lg">
-                    <span className="font-bold">Total:</span>
-                    <span className="font-bold">
-                      {currencySymbol}
-                      {invoice.total.toLocaleString(undefined, {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </span>
-                  </div>
-                </div>
+              <div className="border-t p-4 sm:p-5">
+                <TotalsRows
+                  rows={[
+                    { label: "Sub Total", value: money(invoice.subTotal) },
+                    ...(isSplit ? [{ label: `${invoice.splitPercent}% Split`, value: money(invoice.splitAmount) }] : []),
+                    { label: "7.5% VAT", value: money(invoice.vat) },
+                    { label: "Total", value: money(invoice.total), strong: true },
+                  ]}
+                />
               </div>
-            </CardContent>
-          </Card>
+            </DetailCard>
 
-          <Card>
-            <CardHeader className="border-b bg-muted/20">
-              <CardTitle>Total in Words</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="font-bold">
-                {spellCurrency2(
-                  invoice.total,
-                  cur === "NGN" ? "Naira" : "Dollars",
-                  cur === "NGN" ? "Kobo" : "Cents",
-                )}
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          {/* ── Read-Only Invoice Lifecycle (SHOW Mode) ── */}
-          <Card>
-            <CardHeader className="border-b bg-muted/20">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Clock className="h-5 w-5 text-muted-foreground" />
-                Lifecycle Status
-              </CardTitle>
-              <CardDescription className="text-xs text-muted-foreground mt-0.5">
-                Update these dates in the Tracking Center.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-6 space-y-5">
-              {/* Sent Status */}
-              <PhaseRow
-                icon={<Send className="h-4 w-4" />}
-                label="Invoice Sent"
-                done={!!invoice.sentDate}
-                color="blue"
-              >
-                {invoice.sentDate ? (
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Sent on {format(parseISO(invoice.sentDate), "MMMM dd, yyyy")}
-                  </p>
-                ) : (
-                  <p className="text-xs italic text-muted-foreground/50">Not sent yet</p>
-                )}
-                {invoice.sentDate && invoice.dueDate && (
-                  <DueDateRow dueDate={invoice.dueDate} paid={invoice.paid} />
-                )}
-              </PhaseRow>
-
-              {/* Rejected Status */}
-              {invoice.rejectedDate && (
-                <PhaseRow
-                  icon={<XCircle className="h-4 w-4" />}
-                  label="Rejected by Client"
-                  done={true}
-                  color="red"
-                >
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Rejected on {format(parseISO(invoice.rejectedDate), "MMMM dd, yyyy")}
-                  </p>
-                </PhaseRow>
-              )}
-
-              {/* Resubmitted Status */}
-              {invoice.resubmittedDate && (
-                <PhaseRow
-                  icon={<RotateCcw className="h-4 w-4" />}
-                  label="Resubmitted"
-                  done={true}
-                  color="amber"
-                >
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Resubmitted on {format(parseISO(invoice.resubmittedDate), "MMMM dd, yyyy")}
-                  </p>
-                  {invoice.dueDate && (
-                    <DueDateRow dueDate={invoice.dueDate} paid={invoice.paid} label="New due date" />
-                  )}
-                </PhaseRow>
-              )}
-
-              <Separator />
-
-              {/* Payment Status */}
-              <PhaseRow
-                icon={<CheckCircle2 className="h-4 w-4" />}
-                label="Payment Status"
-                done={invoice.paid}
-                color="green"
-              >
-                <div className="space-y-2 mt-1">
-                  {invoice.paid ? (
-                    <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Fully Paid</Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-amber-600 bg-amber-50">Pending Payment</Badge>
-                  )}
-                  {invoice.paymentAdviceNumber && (
-                    <p className="text-xs text-muted-foreground">
-                      Advice No: <span className="font-mono font-medium text-foreground">{invoice.paymentAdviceNumber}</span>
-                    </p>
-                  )}
-                </div>
-              </PhaseRow>
-
-              <div className="mt-4 flex justify-end">
-                <Link href="/tracking">
-                  <Button variant="link" size="sm" className="text-xs h-auto p-0">
-                    Manage Tracking <ExternalLink className="h-3 w-3 ml-1" />
-                  </Button>
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="border-b bg-muted/20">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Wallet className="h-5 w-5 text-muted-foreground" />
-                Payment
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6 space-y-4">
-              <div>
-                <div className="text-sm text-muted-foreground mb-1">
-                  {isSplit ? `Paid into (${cur})` : "Bank Account"}
-                </div>
-                <div className="font-medium break-words">
+            <DetailCard title="Payment">
+              <FieldGrid cols={2}>
+                <Field label={isSplit ? `Paid into (${cur})` : "Bank account"} hint={bankSnapshot?.accountName}>
                   {bankSnapshot?.bankName || "—"}
                   {bankSnapshot?.accountNumber ? ` — ${bankSnapshot.accountNumber}` : ""}
-                </div>
-              </div>
-
+                </Field>
+                <Field label="Status">
+                  {invoice.paid ? <ToneBadge tone="green">Fully paid</ToneBadge> : <ToneBadge tone="amber">Pending payment</ToneBadge>}
+                </Field>
+              </FieldGrid>
               {isSplit && (
-                <div className="space-y-3 pt-3 border-t">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium">Payment Split</span>
-                    <Badge variant="secondary">
-                      {invoice.splitPercent}% · {cur}
-                    </Badge>
-                  </div>
+                <div className="mt-5 space-y-3 border-t pt-4">
                   <p className="text-xs text-muted-foreground">
-                    This is one bank account's share of the {invoice.locationName}{" "}
-                    {cur} total for {invoice.period} — a Location Invoice only ever
-                    splits by percentage within a single currency, never across
-                    currencies.
+                    This is one bank account's share of the {invoice.locationName} {cur} total for {invoice.period}. A
+                    location invoice only splits by percentage within one currency, never across currencies.
                   </p>
                   {splitSiblings.length > 0 && (
                     <div className="space-y-1.5">
-                      <p className="text-xs text-muted-foreground">Other splits in this batch:</p>
+                      <p className="text-xs font-medium text-muted-foreground">Other splits in this batch</p>
                       {splitSiblings.map((sib) => (
                         <Link key={sib.id} href={`/location-invoices/${sib.id}`}>
-                          <div className="flex items-center justify-between text-xs rounded-md border px-2.5 py-1.5 hover:bg-muted/40 transition-colors">
+                          <div className="flex items-center justify-between rounded-md border px-2.5 py-1.5 text-xs transition-colors hover:bg-muted/40">
                             <span className="font-mono">{sib.invoiceNumber}</span>
-                            <span className="text-muted-foreground">
-                              {sib.splitPercent}% · {sib.currency}
-                            </span>
+                            <span className="text-muted-foreground">{sib.splitPercent}% · {sib.currency}</span>
                           </div>
                         </Link>
                       ))}
@@ -881,190 +678,90 @@ export default function LocationInvoiceDetail() {
                   )}
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="border-b bg-muted/20">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Paperclip className="h-5 w-5 text-muted-foreground" />
-                Supporting Documents
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6 space-y-4">
-              {documents.length === 0 ? (
-                <div className="text-center py-6 text-muted-foreground border-2 border-dashed rounded-lg bg-muted/20">
-                  <p className="text-sm">No supporting documents yet.</p>
-                  <p className="text-xs mt-1">
-                    Upload files to include them in the invoice package.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {documents.map((doc, idx) => (
-                    <div
-                      key={doc.id}
-                      className="flex items-center justify-between p-3 border rounded-lg bg-background hover:bg-muted/10 transition-colors"
-                    >
-                      <div className="flex items-center gap-3 overflow-hidden">
-                        {doc.contentType === "application/pdf" ? (
-                          <FileText className="h-8 w-8 text-red-500 shrink-0" />
-                        ) : (
-                          <ImageIcon className="h-8 w-8 text-blue-500 shrink-0" />
-                        )}
-                        <div className="truncate">
-                          <p
-                            className="text-sm font-medium truncate"
-                            title={doc.filename}
-                          >
-                            {doc.filename}
-                          </p>
-                          <Badge
-                            variant="secondary"
-                            className="text-[10px] px-1 py-0"
-                          >
-                            {doc.contentType.split("/")[1]}
-                          </Badge>
-                          <DocSizeBadge doc={doc} />
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0 ml-2">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={() => handleReorder(doc.id, "up")}
-                          disabled={idx === 0}
-                        >
-                          <ArrowUp className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={() => handleReorder(doc.id, "down")}
-                          disabled={idx === documents.length - 1}
-                        >
-                          <ArrowDown className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                          onClick={() => setDocPendingDelete({ id: doc.id, filename: doc.filename })}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleUpload}
-                className="hidden"
-                multiple
-                accept=".pdf,image/jpeg,image/png"
-              />
-
-              <div className="flex flex-col gap-2 pt-2">
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isUploading}
-                >
-                  {isUploading ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Paperclip className="h-4 w-4 mr-2" />
-                  )}
-                  {isUploading ? "Uploading..." : "Upload Files"}
-                </Button>
-
-                <Button
-                  className="w-full"
-                  onClick={downloadPackage}
-                  disabled={isDownloading}
-                >
-                  {isDownloading ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  ) : (
-                    <Download className="h-4 w-4 mr-2" />
-                  )}
-                  {isDownloading
-                    ? "Generating Package..."
-                    : "Download Invoice Package"}
-                </Button>
-
-                <DownloadProgressDialog {...dl.dialogProps} />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-destructive/20 bg-destructive/5">
-            <CardContent className="pt-6">
-              <div className="flex items-start justify-between">
-                <div className="space-y-1">
-                  <h4 className="text-sm font-medium text-destructive">
-                    Danger Zone
-                  </h4>
-                  <p className="text-xs text-muted-foreground">
-                    Permanently delete this location invoice.
-                  </p>
-                </div>
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="destructive" size="sm">
-                      <Trash2 className="h-4 w-4 mr-2" /> Delete
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Delete this location invoice?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This will permanently delete {invoice.invoiceNumber}. This action cannot be undone.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        onClick={handleDelete}
-                      >
-                        Delete
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      <AlertDialog open={!!docPendingDelete} onOpenChange={(open) => !open && setDocPendingDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this document?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {docPendingDelete ? `This will permanently delete "${docPendingDelete.filename}". This action cannot be undone.` : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => docPendingDelete && handleDeleteDoc(docPendingDelete.id)}
+            </DetailCard>
+          </>
+        }
+        side={
+          <>
+            <DetailCard
+              title="Lifecycle"
+              icon={<Clock className="h-4 w-4 text-muted-foreground" />}
+              description="Update these dates in the Tracking Center."
             >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              <div className="space-y-5">
+                <PhaseRow icon={<Send className="h-4 w-4" />} label="Invoice sent" done={!!invoice.sentDate} color="blue">
+                  {invoice.sentDate ? (
+                    <p className="text-xs font-medium text-muted-foreground">Sent on {prettyDate(invoice.sentDate)}</p>
+                  ) : (
+                    <p className="text-xs italic text-muted-foreground/60">Not sent yet</p>
+                  )}
+                  {invoice.sentDate && invoice.dueDate && <DueDateRow dueDate={invoice.dueDate} paid={invoice.paid} />}
+                </PhaseRow>
+                {invoice.rejectedDate && (
+                  <PhaseRow icon={<XCircle className="h-4 w-4" />} label="Rejected by client" done color="red">
+                    <p className="text-xs font-medium text-muted-foreground">Rejected on {prettyDate(invoice.rejectedDate)}</p>
+                  </PhaseRow>
+                )}
+                {invoice.resubmittedDate && (
+                  <PhaseRow icon={<RotateCcw className="h-4 w-4" />} label="Resubmitted" done color="amber">
+                    <p className="text-xs font-medium text-muted-foreground">Resubmitted on {prettyDate(invoice.resubmittedDate)}</p>
+                    {invoice.dueDate && <DueDateRow dueDate={invoice.dueDate} paid={invoice.paid} label="New due date" />}
+                  </PhaseRow>
+                )}
+                <PhaseRow icon={<FileText className="h-4 w-4" />} label="Posted to SAP" done={!!invoice.posted} color="blue">
+                  <p className="text-xs text-muted-foreground">
+                    SO <span className="font-mono font-medium text-foreground">{(invoice as any).sapSalesOrderNumber || "—"}</span>
+                  </p>
+                </PhaseRow>
+                <PhaseRow icon={<CheckCircle2 className="h-4 w-4" />} label="Paid" done={invoice.paid} color="green">
+                  {invoice.paymentAdviceNumber ? (
+                    <p className="text-xs text-muted-foreground">
+                      Advice No: <span className="font-mono font-medium text-foreground">{invoice.paymentAdviceNumber}</span>
+                    </p>
+                  ) : (
+                    <p className="text-xs italic text-muted-foreground/60">{invoice.paid ? "Paid" : "Not paid yet"}</p>
+                  )}
+                </PhaseRow>
+                <div className="flex justify-end">
+                  <Link href="/tracking">
+                    <Button variant="link" size="sm" className="h-auto p-0 text-xs">
+                      Manage tracking <ExternalLink className="ml-1 h-3 w-3" />
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </DetailCard>
+
+            <SupportingDocuments
+              documents={documents as SupportingDoc[]}
+              uploading={isUploading}
+              onUpload={uploadFiles}
+              onMove={handleReorder}
+              onDelete={(doc) => setDocPendingDelete({ id: doc.id, filename: doc.filename })}
+              description="Print uses the invoice only. Download package merges these files after it."
+            />
+
+            <EmailHistory documentType="LOCATION_INVOICE" documentId={id} onResend={invoice.splitBatchId ? () => setEmailOpen(true) : undefined} />
+          </>
+        }
+      />
+
+      <DownloadProgressDialog {...dl.dialogProps} />
+
+      <ConfirmDelete
+        noun="location invoice"
+        label={confirmInvoiceDelete ? invoice.invoiceNumber : null}
+        pending={deleteInvoice.isPending}
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmInvoiceDelete(false)}
+      />
+      <ConfirmDelete
+        noun="document"
+        label={docPendingDelete?.filename ?? null}
+        pending={deleteDocument.isPending}
+        onConfirm={() => docPendingDelete && handleDeleteDoc(docPendingDelete.id)}
+        onCancel={() => setDocPendingDelete(null)}
+      />
     </div>
   );
 }

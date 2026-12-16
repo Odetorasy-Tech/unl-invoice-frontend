@@ -70,8 +70,8 @@ export function ProformaPanel({ invoice }: { invoice: any }) {
 
   return (
     <Card>
-      <CardHeader className="border-b bg-muted/20">
-        <CardTitle className="text-lg flex items-center gap-2">
+      <CardHeader className="border-b">
+        <CardTitle className="text-base flex items-center gap-2">
           <Info className="h-5 w-5 text-muted-foreground" />
           Pro forma
         </CardTitle>

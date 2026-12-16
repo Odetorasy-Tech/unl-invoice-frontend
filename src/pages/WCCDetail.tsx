@@ -5,6 +5,12 @@ import { WccServiceEntries } from "@/components/wcc-service-entries";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Download, Loader2, FileText, ImageIcon, Pencil, Receipt, Trash2, Upload, GripVertical, Settings2, X, Mail } from "lucide-react";
 import { SendEmailDialog } from "@/components/send-email-dialog";
+import { EmailHistory } from "@/components/email-history";
+import { ConfirmDelete } from "@/components/list/ConfirmDelete";
+import {
+  AmountHero, DetailBody, DetailCard, DetailHeader, Field, FieldGrid, TextBlock, ToneBadge, TotalsRows,
+  deleteBtnClass, prettyDate,
+} from "@/components/detail-ui";
 import { wccFileName } from "@/lib/wcc-file-name";
 
 import { Button } from "@/components/ui/button";
@@ -26,7 +32,7 @@ import { DownloadProgressDialog, useDownloadProgress } from "@/components/Downlo
 import { buildPackage, saveBlob } from "@/lib/package-download";
 
 import {
-  useGetWcc, useListClients, useListBankAccounts, useCurrentUser,
+  useGetWcc, useDeleteWcc, useListClients, useListBankAccounts, useCurrentUser,
   useAssignWccLineItemPo, useAddWccDocument, useDeleteWccDocument, useReorderWccDocuments,
   useCreateInvoice, useAddInvoiceDocument,
   useListInvoices, getInvoice, listInvoiceDocuments,
@@ -178,6 +184,19 @@ export default function WccDetail() {
   const [dragId, setDragId] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [docToDelete, setDocToDelete] = useState<WccDocument | null>(null);
+  const [confirmWccDelete, setConfirmWccDelete] = useState(false);
+  const deleteWcc = useDeleteWcc();
+  const handleDeleteWcc = async () => {
+    try {
+      await deleteWcc.mutateAsync({ id });
+      queryClient.invalidateQueries();
+      toast({ title: "WCC deleted" });
+      setLocation("/wcc");
+    } catch {
+      toast({ title: "Could not delete WCC", variant: "destructive" });
+      setConfirmWccDelete(false);
+    }
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -712,79 +731,110 @@ export default function WccDetail() {
   }
 
   const sym = currencySymbol(currency);
+  const wccClient = clients.find((c) => c.id === wcc.clientId);
+  const convertedCount = lineItems.filter((l) => !!l.convertedToPo).length;
+  const typeLabel = wcc.wccType === "RIG_RATE" ? "Rig rate" : wcc.wccType === "CATERING" ? "Catering" : wcc.wccType === "NORMAL" ? "Normal" : wcc.wccType;
+  const hasUsd = wcc.totalUsd != null && Number(wcc.totalUsd) !== 0;
+  const hasNgn = wcc.totalNgn != null && Number(wcc.totalNgn) !== 0;
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-20">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" size="icon" onClick={() => setLocation("/wcc")}><ArrowLeft className="h-4 w-4" /></Button>
-          <h1 className="text-2xl font-bold tracking-tight">{wcc.wccNumber || "WCC Details"}</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 mr-2 bg-muted/40 px-3 py-1.5 rounded-md border text-xs">
-            <Settings2 className="h-4 w-4 text-muted-foreground" />
-            <span>Effective Qty Only</span>
-            <Checkbox 
-              checked={useEffectiveQuantityOnly} 
-              onCheckedChange={(c) => setUseEffectiveQuantityOnly(c === true)} 
-            />
-          </div>
-          <Button variant="outline" onClick={() => setLocation(`/wcc/${id}/edit`)} className="gap-2"><Pencil className="h-4 w-4" />Edit</Button>
-          <Button onClick={handleDownloadFullPackage} disabled={isDownloading}>
-            {isDownloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
-            Download WCC Package
-          </Button>
-          <Button variant="outline" onClick={() => setEmailOpen(true)} className="gap-2">
-            <Mail className="h-4 w-4" />Email
-          </Button>
-          <SendEmailDialog
-            target={{ kind: "wcc", id, useEffectiveQuantityOnly }}
-            open={emailOpen}
-            onOpenChange={setEmailOpen}
-            title={`Email ${wccFileName(wcc).replace(/\.pdf$/, "")}`}
-            allowMarkAsSent={false}
-          />
-          <DownloadProgressDialog {...dl.dialogProps} />
-        </div>
-      </div>
+    <div className="mx-auto flex max-w-6xl flex-col gap-6 pb-20">
+      <DetailHeader
+        backHref="/wcc"
+        backLabel="Back to WCCs"
+        title={wcc.wccNumber || "WCC"}
+        badges={
+          <>
+            <ToneBadge tone="gray">{typeLabel}</ToneBadge>
+            {lineItems.length > 0 && convertedCount === lineItems.length ? (
+              <ToneBadge tone="green">Fully invoiced</ToneBadge>
+            ) : convertedCount > 0 ? (
+              <ToneBadge tone="amber">{convertedCount}/{lineItems.length} lines invoiced</ToneBadge>
+            ) : (
+              <ToneBadge tone="amber">Not invoiced</ToneBadge>
+            )}
+          </>
+        }
+        subtitle={<>{wccClient ? `${wccClient.code} – ${wccClient.name}` : "No client"}</>}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setLocation(`/wcc/${id}/edit`)} className="gap-2"><Pencil className="h-4 w-4" />Edit</Button>
+            <Button variant="outline" onClick={() => setEmailOpen(true)} className="gap-2"><Mail className="h-4 w-4" />Email</Button>
+            <Button onClick={handleDownloadFullPackage} disabled={isDownloading} className="gap-2">
+              {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {isDownloading ? "Preparing…" : docOrder.length ? `Download package (${docOrder.length + 1})` : "Download"}
+            </Button>
+            <Button variant="outline" className={deleteBtnClass} onClick={() => setConfirmWccDelete(true)}>
+              <Trash2 className="h-4 w-4" /> Delete
+            </Button>
+          </>
+        }
+      />
+      <SendEmailDialog
+        target={{ kind: "wcc", id, useEffectiveQuantityOnly }}
+        open={emailOpen}
+        onOpenChange={setEmailOpen}
+        title={`Email ${wccFileName(wcc).replace(/\.pdf$/, "")}`}
+        allowMarkAsSent={false}
+      />
+      <DownloadProgressDialog {...dl.dialogProps} />
 
-      {/* Main details and Line Items grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardHeader><CardTitle>Overview</CardTitle></CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div><span className="text-muted-foreground block">Type</span>{wcc.wccType}</div>
-                <div><span className="text-muted-foreground block">Job Description</span>{wcc.jobDescription || "—"}</div>
-                <div><span className="text-muted-foreground block">Well</span>{wcc.wellName || "—"}</div>
-                <div><span className="text-muted-foreground block">Totals</span>${fmtMoney(wcc.totalUsd)} · ₦{fmtMoney(wcc.totalNgn)}</div>
+      <DetailBody
+        main={
+          <>
+            <DetailCard title="Details">
+              <div className="space-y-6">
+                <AmountHero
+                  label="WCC total"
+                  amount={
+                    hasUsd && hasNgn ? (
+                      <>${fmtMoney(wcc.totalUsd)} <span className="text-muted-foreground">·</span> ₦{fmtMoney(wcc.totalNgn)}</>
+                    ) : hasNgn ? `₦${fmtMoney(wcc.totalNgn)}` : `$${fmtMoney(wcc.totalUsd)}`
+                  }
+                  currency={hasUsd && hasNgn ? "USD · NGN" : hasNgn ? "NGN" : "USD"}
+                />
+                <FieldGrid>
+                  <Field label="Client" hint={wccClient?.name}>{wccClient?.code || "—"}</Field>
+                  <Field label="Type">{typeLabel}</Field>
+                  <Field label="PO number" mono>{wcc.poNumber || "—"}</Field>
+                  <Field label="Service entry #" mono>{wcc.serviceEntryNumber || "—"}</Field>
+                  <Field label="Well name">{wcc.wellName || "—"}</Field>
+                  <Field label="Network / Act. / Act. El.">{wcc.networkAct || "—"}</Field>
+                  <Field label="Vendor number" mono>{wcc.vendorNumber || "—"}</Field>
+                  <Field label="Vendor name">{wcc.vendorName || "—"}</Field>
+                  <Field label="Agreement no" mono>{wcc.agreementNo || "—"}</Field>
+                  <Field label="Prepared by" hint={wcc.preparedByTitle || undefined}>{wcc.preparedByName || "—"}</Field>
+                  <Field label="Lines">{lineItems.length} ({convertedCount} invoiced)</Field>
+                  <Field label="Documents">{docOrder.length}/{MAX_WCC_DOCUMENTS}</Field>
+                  <Field label="Created">{prettyDate(wcc.createdAt)}</Field>
+                  <Field label="Last updated">{prettyDate(wcc.updatedAt)}</Field>
+                </FieldGrid>
+                <TextBlock label="Job description">{wcc.jobDescription || "—"}</TextBlock>
+                {wcc.remarks && <TextBlock label="Remarks">{wcc.remarks}</TextBlock>}
               </div>
-            </CardContent>
-          </Card>
+            </DetailCard>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <div>
-                <CardTitle>Line Items</CardTitle>
-                <p className="text-xs text-muted-foreground mt-1">Select lines to convert to invoice.</p>
-              </div>
-              <Button size="sm" disabled={selectedLines.length === 0} onClick={openDialog} className="gap-2">
-                <Receipt className="h-4 w-4" />
-                Create Invoice{selectedLines.length ? ` (${selectedLines.length})` : ""}
-              </Button>
-            </CardHeader>
-            <CardContent>
+            <DetailCard
+              title="Line items"
+              description="Select lines to convert to invoice."
+              contentClassName="p-0 pt-0"
+              action={
+                <Button size="sm" disabled={selectedLines.length === 0} onClick={openDialog} className="gap-2">
+                  <Receipt className="h-4 w-4" />
+                  Create invoice{selectedLines.length ? ` (${selectedLines.length})` : ""}
+                </Button>
+              }
+            >
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-10">
+                    <TableHead className="w-10 pl-4">
                       <Checkbox checked={allSelected} disabled={eligibleIds.length === 0} onCheckedChange={(c) => toggleAll(c === true)} />
                     </TableHead>
                     <TableHead>Description</TableHead>
                     <TableHead className="text-right">Qty</TableHead>
                     <TableHead className="text-right">USD</TableHead>
-                    <TableHead className="text-right">NGN</TableHead>
+                    <TableHead className="pr-4 text-right">NGN</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -792,101 +842,128 @@ export default function WccDetail() {
                     const converted = !!item.convertedToPo;
                     return (
                       <TableRow key={item.id} className={converted ? "opacity-60" : undefined}>
-                        <TableCell>
+                        <TableCell className="pl-4">
                           <Checkbox
                             checked={!!item.id && selectedLineIds.includes(item.id)}
                             disabled={converted}
                             onCheckedChange={(c) => item.id && toggleLine(item.id, c === true)}
                           />
                         </TableCell>
-                        <TableCell>{item.description}</TableCell>
+                        <TableCell>
+                          {item.description}
+                          {converted && <span className="ml-2 text-xs text-muted-foreground">invoiced</span>}
+                        </TableCell>
                         <TableCell className="text-right font-mono text-xs">{item.effectiveQty ?? item.quantity ?? "—"}</TableCell>
                         <TableCell className="text-right font-mono text-xs">{item.amountUsd != null ? fmtMoney(item.amountUsd) : "—"}</TableCell>
-                        <TableCell className="text-right font-mono text-xs">{item.amountNgn != null ? fmtMoney(item.amountNgn) : "—"}</TableCell>
+                        <TableCell className="pr-4 text-right font-mono text-xs">{item.amountNgn != null ? fmtMoney(item.amountNgn) : "—"}</TableCell>
                       </TableRow>
                     );
                   })}
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+              <div className="border-t p-4 sm:p-5">
+                <TotalsRows
+                  rows={[
+                    { label: "Total USD", value: `$${fmtMoney(wcc.totalUsd)}` },
+                    { label: "Total NGN", value: `₦${fmtMoney(wcc.totalNgn)}` },
+                  ]}
+                />
+              </div>
+            </DetailCard>
 
-          <WccServiceEntries wccId={id} clientId={wcc?.clientId} />
-        </div>
+            <WccServiceEntries wccId={id} clientId={wcc?.clientId} />
+          </>
+        }
+        side={
+          <>
+            <DetailCard
+              title="PDF options"
+              icon={<Settings2 className="h-4 w-4 text-muted-foreground" />}
+            >
+              <label className="flex items-center justify-between gap-3 text-sm">
+                <span>Effective quantity only</span>
+                <Checkbox checked={useEffectiveQuantityOnly} onCheckedChange={(c) => setUseEffectiveQuantityOnly(c === true)} />
+              </label>
+              <p className="mt-2 text-xs text-muted-foreground">Used for download and email.</p>
+            </DetailCard>
 
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <FileText className="h-5 w-5 text-muted-foreground" />
-                Documents
-              </CardTitle>
-              <p className="text-xs text-muted-foreground">
-                {docOrder.length}/{MAX_WCC_DOCUMENTS}. Drag to reorder. Order is the page order in the package.
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {docOrder.length === 0 ? (
-                <div className="rounded-lg border-2 border-dashed bg-muted/20 py-6 text-center text-sm text-muted-foreground">
-                  No documents yet.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {docOrder.map((doc) => (
-                    <div
-                      key={doc.id}
-                      draggable
-                      onDragStart={() => setDragId(doc.id)}
-                      onDragOver={(e: DragEvent<HTMLDivElement>) => e.preventDefault()}
-                      onDrop={() => handleDrop(doc.id)}
-                      onDragEnd={() => setDragId(null)}
-                      className={`flex items-center gap-2 rounded-lg border bg-background p-2 transition-colors hover:bg-muted/10 ${dragId === doc.id ? "opacity-50" : ""}`}
-                    >
-                      <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
-                      {doc.contentType === "application/pdf" ? (
-                        <FileText className="h-6 w-6 shrink-0 text-red-500" />
-                      ) : (
-                        <ImageIcon className="h-6 w-6 shrink-0 text-blue-500" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium" title={doc.filename}>{doc.filename}</p>
-                        <Badge variant="secondary" className="px-1 py-0 text-[10px]">{doc.contentType.split("/")[1]}</Badge>{" "}<DocSizeBadge doc={doc} />
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={() => setDocToDelete(doc)}
+            <DetailCard
+              title="Supporting documents"
+              icon={<FileText className="h-4 w-4 text-muted-foreground" />}
+              description={`${docOrder.length}/${MAX_WCC_DOCUMENTS}. Drag to reorder. Order is the page order in the package.`}
+            >
+              <div className="space-y-3">
+                {docOrder.length === 0 ? (
+                  <div className="rounded-lg border-2 border-dashed bg-muted/20 py-6 text-center text-sm text-muted-foreground">
+                    No documents yet.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {docOrder.map((doc) => (
+                      <div
+                        key={doc.id}
+                        draggable
+                        onDragStart={() => setDragId(doc.id)}
+                        onDragOver={(e: DragEvent<HTMLDivElement>) => e.preventDefault()}
+                        onDrop={() => handleDrop(doc.id)}
+                        onDragEnd={() => setDragId(null)}
+                        className={`flex items-center gap-2 rounded-lg border bg-background p-2 transition-colors hover:bg-muted/10 ${dragId === doc.id ? "opacity-50" : ""}`}
                       >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              )}
+                        <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
+                        {doc.contentType === "application/pdf" ? (
+                          <FileText className="h-6 w-6 shrink-0 text-red-500" />
+                        ) : (
+                          <ImageIcon className="h-6 w-6 shrink-0 text-blue-500" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium" title={doc.filename}>{doc.filename}</p>
+                          <Badge variant="secondary" className="px-1 py-0 text-[10px]">{doc.contentType.split("/")[1]}</Badge>{" "}<DocSizeBadge doc={doc} />
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => setDocToDelete(doc)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleUploadDocs}
+                  className="hidden"
+                  multiple
+                  accept=".pdf,image/jpeg,image/png"
+                />
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploading || docOrder.length >= MAX_WCC_DOCUMENTS}
+                >
+                  {isUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                  {isUploading ? "Uploading..." : "Upload files"}
+                </Button>
+              </div>
+            </DetailCard>
 
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleUploadDocs}
-                className="hidden"
-                multiple
-                accept=".pdf,image/jpeg,image/png"
-              />
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading || docOrder.length >= MAX_WCC_DOCUMENTS}
-              >
-                {isUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-                {isUploading ? "Uploading..." : "Upload Files"}
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-      
+            <EmailHistory documentType="WCC" documentId={id} onResend={() => setEmailOpen(true)} />
+          </>
+        }
+      />
+
+      <ConfirmDelete
+        noun="WCC"
+        label={confirmWccDelete ? wcc.wccNumber || "this WCC" : null}
+        pending={deleteWcc.isPending}
+        onConfirm={handleDeleteWcc}
+        onCancel={() => setConfirmWccDelete(false)}
+      />
+
       {/* Invoice creation dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">

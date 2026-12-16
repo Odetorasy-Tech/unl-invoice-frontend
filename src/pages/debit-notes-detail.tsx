@@ -22,6 +22,7 @@ import {
   useDeleteDebitNoteDocument,
   useGetDebitNote,
   useListDebitNoteDocuments,
+  useListDebitNotes,
   useListUsers,
   useReorderDebitNoteDocuments,
   useUpdateDebitNoteTracking,
@@ -42,6 +43,10 @@ import { ConfirmDelete } from "@/components/list/ConfirmDelete";
 import { SupportingDocuments, type SupportingDoc } from "@/components/supporting-documents";
 import { DownloadProgressDialog, useDownloadProgress } from "@/components/DownloadProgressDialog";
 import { useToast } from "@/hooks/use-toast";
+import {
+  AmountHero, DetailBody, DetailCard, DetailHeader, Field, FieldGrid, PrevNext, TextBlock, ToneBadge,
+  daysBetween, deleteBtnClass,
+} from "@/components/detail-ui";
 
 const toPayload = (n: DebitNote) => ({
   debitNoteNumber: n.debitNoteNumber,
@@ -64,15 +69,6 @@ function prettyDate(value?: string | null): string {
   return isValid(parsed) ? format(parsed, "d MMM yyyy") : value;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium">{children}</dd>
-    </div>
-  );
-}
-
 const isTouchDevice = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
 export default function DebitNoteDetail() {
@@ -91,6 +87,8 @@ export default function DebitNoteDetail() {
   const documents: SupportingDoc[] = Array.isArray(documentsData) ? documentsData : [];
 
   const { data: users = [] } = useListUsers();
+  const { data: allNotesData } = useListDebitNotes();
+  const allNotes: DebitNote[] = Array.isArray(allNotesData) ? allNotesData : ((allNotesData as any)?.data ?? []);
   const updateTracking = useUpdateDebitNoteTracking();
   const deleteNote = useDeleteDebitNote();
   const addDocument = useAddDebitNoteDocument();
@@ -268,92 +266,78 @@ export default function DebitNoteDetail() {
     debitNote.currency === "NGN" ? "Naira" : "Dollars",
     debitNote.currency === "NGN" ? "Kobo" : "Cents",
   );
+  const sameClient = allNotes.filter((n) => n.clientId === debitNote.clientId).sort((a, b) => a.id - b.id);
+  const idx = sameClient.findIndex((n) => n.id === debitNote.id);
+  const prev = idx > 0 ? sameClient[idx - 1] : null;
+  const next = idx !== -1 && idx < sameClient.length - 1 ? sameClient[idx + 1] : null;
+  const isoDate = /^\d{4}-\d{2}-\d{2}/.test(debitNote.date || "")
+    ? debitNote.date
+    : (() => {
+        const d = parse(debitNote.date || "", "d MMMM yyyy", new Date());
+        return isValid(d) ? format(d, "yyyy-MM-dd") : null;
+      })();
+  const age = daysBetween(isoDate, debitNote.paid ? debitNote.paidDate || null : null);
+  const unpaidForClient = sameClient.filter((n) => !n.paid && n.currency === debitNote.currency);
+  const unpaidTotal = unpaidForClient.reduce((t, n) => t + Number(n.amount || 0), 0);
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <Button asChild variant="outline" size="icon" className="mt-0.5 shrink-0">
-            <Link href="/debit-notes" aria-label="Back to debit notes"><ArrowLeft className="h-4 w-4" /></Link>
-          </Button>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="break-all text-xl font-bold tracking-tight sm:text-2xl">{debitNote.debitNoteNumber}</h1>
-              <Badge className={debitNote.paid ? "border-transparent bg-green-500/15 text-green-700 dark:text-green-400" : "border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-400"}>
-                {debitNote.paid ? "Paid" : "Unpaid"}
-              </Badge>
-            </div>
-            <p className="mt-1 truncate text-sm text-muted-foreground">{debitNote.clientName || "No client"}</p>
-          </div>
-        </div>
+      <DetailHeader
+        backHref="/debit-notes"
+        backLabel="Back to debit notes"
+        title={debitNote.debitNoteNumber}
+        badges={debitNote.paid ? <ToneBadge tone="green">Paid</ToneBadge> : <ToneBadge tone="amber">Unpaid</ToneBadge>}
+        subtitle={<>{debitNote.clientCode ? `${debitNote.clientCode} – ` : ""}{debitNote.clientName || "No client"}</>}
+        actions={
+          <>
+            <Button variant="outline" onClick={handlePrint} disabled={isPrinting} className="gap-2">
+              {isPrinting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+              Print
+            </Button>
+            <Button variant="outline" onClick={() => setLocation(`/debit-notes/${id}/edit`)} className="gap-2">
+              <Pencil className="h-4 w-4" /> Edit
+            </Button>
+            <Button onClick={handleDownloadPackage} disabled={dl.isRunning} className="gap-2">
+              {dl.isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {dl.isRunning ? "Preparing…" : documents.length ? `Download package (${documents.length + 1})` : "Download"}
+            </Button>
+            <Button variant="outline" onClick={() => setConfirmNoteDelete(true)} className={deleteBtnClass}>
+              <Trash2 className="h-4 w-4" /> Delete
+            </Button>
+          </>
+        }
+      />
 
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end">
-          <Button variant="outline" onClick={handlePrint} disabled={isPrinting} className="gap-2">
-            {isPrinting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
-            Print
-          </Button>
-          <Button variant="outline" onClick={() => setLocation(`/debit-notes/${id}/edit`)} className="gap-2">
-            <Pencil className="h-4 w-4" /> Edit
-          </Button>
-          <Button onClick={handleDownloadPackage} disabled={dl.isRunning} className="gap-2">
-            {dl.isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            {dl.isRunning ? "Preparing…" : documents.length ? `Download package (${documents.length + 1})` : "Download"}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setConfirmNoteDelete(true)}
-            className="gap-2 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-          >
-            <Trash2 className="h-4 w-4" /> Delete
-          </Button>
-        </div>
-      </div>
+      <PrevNext prevHref={prev ? `/debit-notes/${prev.id}` : null} nextHref={next ? `/debit-notes/${next.id}` : null} />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          {/* Details */}
-          <Card>
-            <CardHeader className="border-b">
-              <CardTitle className="text-base">Details</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6 pt-5">
-              <div className="rounded-xl bg-primary/5 p-4 sm:p-5">
-                <p className="text-xs font-medium text-muted-foreground">Amount due</p>
-                <p className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">
-                  {sym}{fmtMoney(debitNote.amount)}
-                  <span className="ml-2 text-sm font-medium text-muted-foreground">{debitNote.currency}</span>
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">{words} only.</p>
+      <DetailBody
+        main={
+          <>
+            <DetailCard title="Details">
+              <div className="space-y-6">
+                <AmountHero
+                  label="Amount due"
+                  amount={`${sym}${fmtMoney(debitNote.amount)}`}
+                  currency={debitNote.currency}
+                  words={`${words} only.`}
+                />
+                <FieldGrid>
+                  <Field label="Date">{prettyDate(debitNote.date)}</Field>
+                  <Field label="Client" hint={debitNote.clientName || undefined}>{debitNote.clientCode || debitNote.clientName || "—"}</Field>
+                  <Field label="Currency">{debitNote.currency}</Field>
+                  <Field label="Prepared by" hint={debitNote.preparedByPosition || undefined}>{debitNote.preparedBy || "—"}</Field>
+                  <Field label="Status">{debitNote.paid ? "Paid" : "Unpaid"}</Field>
+                  <Field label="Paid on">{debitNote.paid ? prettyDate(debitNote.paidDate) : "—"}</Field>
+                  <Field label={debitNote.paid ? "Days to pay" : "Days outstanding"}>{age == null ? "—" : `${age} day${age === 1 ? "" : "s"}`}</Field>
+                  <Field label="Documents">{documents.length}</Field>
+                  <Field label="Created">{prettyDate(debitNote.createdAt)}</Field>
+                  <Field label="Last updated">{prettyDate(debitNote.updatedAt)}</Field>
+                </FieldGrid>
+                <TextBlock label="Description">{debitNote.description || "—"}</TextBlock>
               </div>
+            </DetailCard>
 
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
-                <Field label="Date">{prettyDate(debitNote.date)}</Field>
-                <Field label="Client">{debitNote.clientName || "—"}</Field>
-                <Field label="Prepared by">
-                  {debitNote.preparedBy || "—"}
-                  {debitNote.preparedByPosition && (
-                    <span className="block text-xs font-normal text-muted-foreground">{debitNote.preparedByPosition}</span>
-                  )}
-                </Field>
-                <Field label="Paid on">{debitNote.paid ? prettyDate(debitNote.paidDate) : "—"}</Field>
-                <Field label="Created">{prettyDate(debitNote.createdAt)}</Field>
-                <Field label="Last updated">{prettyDate(debitNote.updatedAt)}</Field>
-              </dl>
-
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">Description</p>
-                <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">{debitNote.description}</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Payment tracking */}
-          <Card>
-            <CardHeader className="border-b">
-              <CardTitle className="text-base">Payment tracking</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-5">
+            <DetailCard title="Payment tracking">
               {debitNote.paid ? (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <p className="flex items-center gap-2 text-sm">
@@ -378,12 +362,41 @@ export default function DebitNoteDetail() {
                   </Button>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </div>
+            </DetailCard>
 
-        {/* Upload corner */}
-        <div className="lg:col-span-1">
+            <DetailCard
+              title={`Other debit notes for ${debitNote.clientCode || debitNote.clientName || "this client"}`}
+              description={
+                unpaidForClient.length
+                  ? `${unpaidForClient.length} unpaid in ${debitNote.currency}: ${sym}${fmtMoney(unpaidTotal)} in total.`
+                  : `Nothing unpaid in ${debitNote.currency}.`
+              }
+              contentClassName="p-0 pt-0"
+            >
+              {sameClient.length <= 1 ? (
+                <p className="p-5 text-sm text-muted-foreground">No other debit notes for this client.</p>
+              ) : (
+                <div className="max-h-72 divide-y overflow-y-auto">
+                  {[...sameClient].reverse().map((n) => (
+                    <Link key={n.id} href={`/debit-notes/${n.id}`}>
+                      <div className={`flex items-center justify-between gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-muted/40 ${n.id === debitNote.id ? "bg-primary/5" : ""}`}>
+                        <div className="min-w-0">
+                          <p className="truncate font-mono text-xs font-medium">{n.debitNoteNumber}</p>
+                          <p className="text-xs text-muted-foreground">{prettyDate(n.date)}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="tabular-nums">{currencySymbol(n.currency)}{fmtMoney(n.amount)}</span>
+                          {n.paid ? <ToneBadge tone="green">Paid</ToneBadge> : <ToneBadge tone="amber">Unpaid</ToneBadge>}
+                        </div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </DetailCard>
+          </>
+        }
+        side={
           <div className="lg:sticky lg:top-0">
             <SupportingDocuments
               documents={documents}
@@ -394,8 +407,8 @@ export default function DebitNoteDetail() {
               description="Print uses the debit note only. Download package merges these files after it."
             />
           </div>
-        </div>
-      </div>
+        }
+      />
 
       <DownloadProgressDialog {...dl.dialogProps} />
 

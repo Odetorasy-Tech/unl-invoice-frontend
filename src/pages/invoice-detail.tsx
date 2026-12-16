@@ -449,6 +449,7 @@ export default function InvoiceDetail() {
             )}
             {!isProforma && (invoice.paid ? <ToneBadge tone="green">Paid</ToneBadge> : <ToneBadge tone="amber">Unpaid</ToneBadge>)}
             {invoice.isSplit && <ToneBadge tone="gray">Split {invoice.splitPercent}% · {invoice.splitCurrency}</ToneBadge>}
+            {(invoice as any).source === "TRACKER" && <ToneBadge tone="violet">From tracker</ToneBadge>}
           </>
         }
         subtitle={<>{client ? `${client.code} – ${client.name}` : "No client"}</>}

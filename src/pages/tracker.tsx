@@ -1,11 +1,13 @@
 // Offline tracker: upload the supervisor's Excel tracker, see it next to the app.
 // Invoice numbers on the tracker update the app (sent date, due date, payments).
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { AlertTriangle, FileSpreadsheet, Loader2, Upload } from "lucide-react";
+import { AlertTriangle, Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
 import {
   apiErrorMessage,
+  trackerScheduleUrl,
   useImportTracker,
+  useTrackerSchedule,
   usePreviewTracker,
   useTrackerRows,
   type TrackerKind,
@@ -13,7 +15,9 @@ import {
   type TrackerRowView,
 } from "@/api-client";
 import { errorDialog } from "@/components/feedback";
+import { ClientMultiPicker } from "@/components/client-multi-picker";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -71,13 +75,33 @@ function AppCell({ r }: { r: TrackerRowView }) {
   );
 }
 
+const PICK_KEY = "tracker.clientIds";
+function loadPick(): number[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(PICK_KEY) || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "number") : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function TrackerPage() {
-  const { data, isLoading } = useTrackerRows();
+  const [clientIds, setClientIds] = useState<number[]>(loadPick);
+  useEffect(() => {
+    try {
+      localStorage.setItem(PICK_KEY, JSON.stringify(clientIds));
+    } catch {
+      /* storage off: the pick just isn't remembered */
+    }
+  }, [clientIds]);
+  const { data, isLoading } = useTrackerRows(clientIds);
+  const schedule = useTrackerSchedule(clientIds);
   const preview = usePreviewTracker();
   const doImport = useImportTracker();
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [addMissing, setAddMissing] = useState(true);
   const [plan, setPlan] = useState<TrackerPreview | null>(null);
   const [kind, setKind] = useState<TrackerKind>("OUT_INV");
   const [customer, setCustomer] = useState("ALL");
@@ -103,7 +127,7 @@ export default function TrackerPage() {
     if (!f) return;
     setFile(f);
     try {
-      setPlan(await preview.mutateAsync(f));
+      setPlan(await preview.mutateAsync({ file: f, clientIds, addMissing }));
     } catch (err) {
       errorDialog({ title: "Could not read the tracker", message: apiErrorMessage(err) });
     } finally {
@@ -114,11 +138,11 @@ export default function TrackerPage() {
   const runImport = async () => {
     if (!file) return;
     try {
-      const c = await doImport.mutateAsync(file);
+      const c = await doImport.mutateAsync({ file, clientIds, addMissing });
       setPlan(null);
       toast({
         title: `Tracker uploaded: ${c.rows} rows`,
-        description: `${c.sentDates} sent dates, ${c.dueDates} due dates, ${c.payments} payments added. ${c.notFound} invoice numbers not in the app.`,
+        description: `${c.added ? `${c.added} invoices added to the app. ` : ""}${c.sentDates} sent dates, ${c.dueDates} due dates, ${c.payments} payments added. ${c.notFound} invoice numbers not in the app.${c.otherClient ? ` ${c.otherClient} belong to another client and were skipped.` : ""}`,
       });
     } catch (err) {
       errorDialog({ title: "Tracker not uploaded", message: apiErrorMessage(err) });
@@ -130,21 +154,63 @@ export default function TrackerPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Offline tracker</h1>
           <p className="text-sm text-muted-foreground">
-            {data?.lastImport
-              ? `Last upload: ${data.lastImport.filename}, ${new Date(data.lastImport.at).toLocaleString()}`
-              : "Upload the Excel tracker to see it next to the app."}
+            {!clientIds.length
+              ? "Pick who the tracker is for, then upload it."
+              : data?.lastImport
+                ? `Last upload: ${data.lastImport.filename}, ${new Date(data.lastImport.at).toLocaleString()}`
+                : "No tracker uploaded for this client yet."}
           </p>
         </div>
-        <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-        <Button onClick={() => fileRef.current?.click()} disabled={preview.isPending}>
-          {preview.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-          Upload tracker
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ClientMultiPicker value={clientIds} onChange={setClientIds} placeholder="Tracker for (client)" />
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox checked={addMissing} onCheckedChange={(v) => setAddMissing(v === true)} />
+            Add invoices the app doesn't have
+          </label>
+          <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+          <Button
+            onClick={() =>
+              clientIds.length
+                ? fileRef.current?.click()
+                : errorDialog({ title: "Pick the client first", message: "Choose who this tracker is for, then upload it." })
+            }
+            disabled={preview.isPending}
+          >
+            {preview.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+            Upload tracker
+          </Button>
+        </div>
       </div>
+
+      {clientIds.length > 0 && (
+        <div className="rounded-2xl border bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-medium">Schedule</p>
+              <p className="text-xs text-muted-foreground">
+                The last uploaded tracker, brought up to date from the app. App rows are green in the Excel file.
+              </p>
+            </div>
+            <Button asChild disabled={!schedule.data}>
+              <a href={trackerScheduleUrl(clientIds)}><Download className="mr-2 h-4 w-4" />Download schedule</a>
+            </Button>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {schedule.isLoading && <Skeleton className="col-span-full h-14" />}
+            {schedule.data?.sheets.map((sh) => (
+              <div key={sh.kind} className="rounded-xl bg-muted/40 p-3">
+                <p className="text-xs text-muted-foreground">{sh.label}</p>
+                <p className="text-lg font-semibold">{sh.rows}</p>
+                <p className="text-[11px] text-muted-foreground">{sh.fromApp} from the app</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {isLoading ? (
         <Skeleton className="h-64 w-full rounded-2xl" />
@@ -227,7 +293,7 @@ export default function TrackerPage() {
           <DialogHeader>
             <DialogTitle>Upload {file?.name}?</DialogTitle>
             <DialogDescription>
-              This is what the upload will do. Earlier rows for the same customers and sheets are replaced. The app only fills in
+              This is what the upload will do. The earlier tracker for the same client is replaced. The app only fills in
               missing dates and adds a payment where none is recorded yet.
             </DialogDescription>
           </DialogHeader>
@@ -242,6 +308,12 @@ export default function TrackerPage() {
                   </div>
                 ))}
               </div>
+              {plan.added > 0 && (
+                <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-800">
+                  {plan.added} invoice{plan.added === 1 ? "" : "s"} on the tracker will be added to the app. They are marked
+                  "From tracker" and use the amounts on the tracker (one line, no line-item detail).
+                </div>
+              )}
               <div>
                 <p className="font-medium">{plan.changes} change{plan.changes === 1 ? "" : "s"} to the app</p>
                 <ul className="max-h-48 overflow-y-auto list-disc pl-5 text-muted-foreground">
@@ -250,7 +322,7 @@ export default function TrackerPage() {
               </div>
               {plan.notFound.length > 0 && (
                 <div>
-                  <p className="font-medium text-amber-700">{plan.notFound.length} invoice number(s) not in the app</p>
+                  <p className="font-medium text-amber-700">{plan.notFound.length} invoice number(s) skipped</p>
                   <p className="text-xs text-muted-foreground">They are kept on the tracker page but change nothing.</p>
                   <ul className="max-h-32 overflow-y-auto list-disc pl-5 text-muted-foreground">
                     {plan.notFound.slice(0, 100).map((n) => <li key={n}>{n}</li>)}

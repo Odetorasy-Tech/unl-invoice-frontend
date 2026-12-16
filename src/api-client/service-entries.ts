@@ -1,6 +1,6 @@
 // Service entries (WCC -> SE -> invoice), WCC excess knock-offs, and pro forma invoices.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { customFetch } from "./custom-fetch";
+import { apiUrl, customFetch } from "./custom-fetch";
 
 export type SeInvoice = {
   documentType: "INVOICE" | "LOCATION_INVOICE";
@@ -241,6 +241,7 @@ export type TrackerKind = "OUT_INV" | "SENT_INV" | "OUT_WCC" | "SENT_WCC" | "PAI
 export type TrackerPreview = {
   sheets: { sheet: string; kind: TrackerKind; label: string; rows: number }[];
   changes: number;
+  added: number;
   notFound: string[];
   items: { sheet: string; kind: TrackerKind; row: number; customer: string; invoiceNumbers: string[]; changes: string[] }[];
 };
@@ -266,27 +267,54 @@ export type TrackerRows = {
   lastImport: { filename: string; at: string; counts: Record<string, number> } | null;
 };
 
-function trackerForm(file: File) {
+function trackerForm({ file, clientIds, addMissing }: TrackerUpload) {
   const fd = new FormData();
   fd.append("file", file);
+  fd.append("clientIds", clientIds.join(","));
+  fd.append("addMissing", addMissing ? "true" : "false");
   return fd;
 }
 
+export type TrackerUpload = { file: File; clientIds: number[]; addMissing: boolean };
+
 export function usePreviewTracker() {
   return useMutation({
-    mutationFn: (file: File) => customFetch<TrackerPreview>("/api/tracker/preview", { method: "POST", body: trackerForm(file) }),
+    mutationFn: (u: TrackerUpload) =>
+      customFetch<TrackerPreview>("/api/tracker/preview", { method: "POST", body: trackerForm(u) }),
   });
 }
 
 export function useImportTracker() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (file: File) =>
-      customFetch<Record<string, number>>("/api/tracker/import", { method: "POST", body: trackerForm(file) }),
+    mutationFn: (u: TrackerUpload) =>
+      customFetch<Record<string, number>>("/api/tracker/import", { method: "POST", body: trackerForm(u) }),
     onSuccess: () => qc.invalidateQueries(),
   });
 }
 
-export function useTrackerRows() {
-  return useQuery({ queryKey: ["tracker-rows"], queryFn: () => customFetch<TrackerRows>("/api/tracker/rows") });
+export function useTrackerRows(clientIds: number[]) {
+  const ids = clientIds.join(",");
+  return useQuery({
+    queryKey: ["tracker-rows", ids],
+    queryFn: () => customFetch<TrackerRows>(`/api/tracker/rows${ids ? `?clientIds=${ids}` : ""}`),
+  });
+}
+
+export type TrackerSchedule = {
+  sheets: { kind: TrackerKind; label: string; rows: number; fromApp: number }[];
+  fileName: string;
+};
+
+export function useTrackerSchedule(clientIds: number[]) {
+  const ids = clientIds.join(",");
+  return useQuery({
+    queryKey: ["tracker-schedule", ids],
+    enabled: !!ids,
+    queryFn: () => customFetch<TrackerSchedule>(`/api/tracker/schedule?clientIds=${ids}`),
+  });
+}
+
+export function trackerScheduleUrl(clientIds: number[]) {
+  return apiUrl(`/api/tracker/schedule/download?clientIds=${clientIds.join(",")}`);
 }

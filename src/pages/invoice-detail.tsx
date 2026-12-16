@@ -2,6 +2,8 @@ import { apiUrl } from "@/api-client";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
 import { Copy, Mail } from "lucide-react";
 import { SendEmailDialog } from "@/components/send-email-dialog";
+import { ProformaPanel } from "@/components/proforma-panel";
+import { EmailHistory } from "@/components/email-history";
 import { useLocation, useParams, Link } from "wouter";
 import { generateInvoicePdfBytes } from "@/lib/generateInvoicePdf";
 import { format } from "date-fns";
@@ -416,7 +418,9 @@ export default function InvoiceDetail() {
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex flex-wrap items-center gap-2 sm:gap-3">
               {invoice.invoiceNumber}
-              {invoice.posted ? (
+              {(invoice as any).isProforma ? (
+                <Badge className="bg-violet-100 text-violet-800 hover:bg-violet-100 border-violet-200">Pro forma</Badge>
+              ) : invoice.posted ? (
                 <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200">
                   Posted
                 </Badge>
@@ -452,7 +456,7 @@ export default function InvoiceDetail() {
             target={{ kind: "invoice", id: Number(id) }}
             open={emailOpen}
             onOpenChange={setEmailOpen}
-            title={`Email invoice ${invoice.invoiceNumber}`}
+            title={`Email ${(invoice as any).isProforma ? "pro forma" : "invoice"} ${invoice.invoiceNumber}`}
           />
         </div>
       </div>
@@ -674,6 +678,11 @@ export default function InvoiceDetail() {
         </div>
 
         <div className="space-y-6">
+          <EmailHistory documentType="INVOICE" documentId={Number(id)} onResend={() => setEmailOpen(true)} />
+          {(invoice as any).isProforma ? (
+            <ProformaPanel invoice={invoice} />
+          ) : (
+          <>
           {/* ── Read-Only Invoice Lifecycle (SHOW Mode) ── */}
           <Card>
             <CardHeader className="border-b bg-muted/20">
@@ -1002,6 +1011,8 @@ export default function InvoiceDetail() {
               </div>
             </CardContent>
           </Card>
+          </>
+          )}
         </div>
       </div>
 

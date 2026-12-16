@@ -1,9 +1,9 @@
-import { errorDialog } from "@/components/feedback";
+import { confirmDialog, errorDialog } from "@/components/feedback";
 import { apiUrl, getInvoice } from "@/api-client";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
 import { InvoiceProgressDialog, useProgressModal } from "@/components/InvoiceProgressDialog";
-import { allocateInvoiceNumbers, buildInvoicePrefix, toNum } from "@/lib/invoice-utils";
+import { allocateInvoiceNumbers, buildInvoicePrefix, buildProformaPrefix, calcTotals, toNum } from "@/lib/invoice-utils";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useForm, useFieldArray } from "react-hook-form";
@@ -25,6 +25,8 @@ import {
   useCreateInvoice,
   useDeleteInvoice,
   useListInvoices,
+  useProformas,
+  findDuplicateInvoices,
   useListClients,
   useListBankAccounts,
   useAddInvoiceDocument,
@@ -149,7 +151,12 @@ export default function InvoiceCreatePage() {
   const [isUploading, setIsUploading] = useState(false);
   const addDocument = useAddInvoiceDocument();
 
-  const { data: invoices, refetch: refetchInvoices } = useListInvoices();
+  // ?proforma=1: a pro forma invoice (own PF numbering, no bank details)
+  const isProforma = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("proforma") === "1";
+  const { data: realInvoices, refetch: refetchRealInvoices } = useListInvoices();
+  const { data: proformas, refetch: refetchProformas } = useProformas();
+  const invoices = isProforma ? proformas : realInvoices;
+  const refetchInvoices = isProforma ? refetchProformas : refetchRealInvoices;
   const { data: clientsData } = useListClients();
   const clients = Array.isArray(clientsData) ? clientsData : [];
 
@@ -285,8 +292,10 @@ export default function InvoiceCreatePage() {
       if (invoices && clientCode) {
         const yy = uiYear.slice(-2);
         const codePrefix = getInvoiceCodePrefix(clientCode, watchedCurrency);
-        const prefix = clientCode === "SNEPCO" ? `${codePrefix}${yy}${uiMonth}` : `${codePrefix}INV${yy}${uiMonth}`;
-        const nextSeqStr = computeNextSeq(prefix, invoices, locInvoices);
+        const prefix = isProforma
+          ? `${codePrefix}PF${yy}${uiMonth}`
+          : clientCode === "SNEPCO" ? `${codePrefix}${yy}${uiMonth}` : `${codePrefix}INV${yy}${uiMonth}`;
+        const nextSeqStr = computeNextSeq(prefix, invoices, isProforma ? [] : locInvoices);
 
         form.setValue("uiSeq", nextSeqStr, { shouldValidate: true, shouldDirty: true });
         form.setValue("invoiceNumber", `${prefix}${nextSeqStr}`, { shouldValidate: true, shouldDirty: true });
@@ -405,7 +414,7 @@ export default function InvoiceCreatePage() {
   const onSubmit = async (values: FormValues) => {
     const { uiMonth, uiYear, uiSeq, applyVatOnSubtotal, essoPayee, clientCode, paymentMode: mode, bankAccountId: singleBankAccountId, splits: rawSplits, preparedBy, ...apiData } = values;
 
-    if (mode === "single" && !singleBankAccountId) {
+    if (!isProforma && mode === "single" && !singleBankAccountId) {
       toast({ title: "Choose a bank account", description: "Select which account this invoice is paid into.", variant: "destructive" });
       return;
     }
@@ -413,7 +422,9 @@ export default function InvoiceCreatePage() {
     let splits: InvoiceInput["splits"] | undefined;
     let bankAccountId: number;
 
-    if (mode === "split") {
+    if (isProforma) {
+      bankAccountId = undefined as unknown as number; // no bank details on a pro forma
+    } else if (mode === "split") {
       const cleanSplits = (rawSplits || []).filter((s) => s.bankAccountId);
       if (cleanSplits.length === 0) {
         toast({ title: "Add at least one payment split", variant: "destructive" });
@@ -438,14 +449,38 @@ export default function InvoiceCreatePage() {
 
     const input: InvoiceInput = {
       ...apiData,
-      bankAccountId,
-      ...(splits ? { splits } : {}),
+      ...(isProforma ? ({ isProforma: true } as any) : { bankAccountId }),
+      ...(splits && !isProforma ? { splits } : {}),
       rigWellName: apiData.rigWellName ?? "",
       markupPercent: apiData.markupPercent,
       lineItems: totalLineItems,
       applyVatOnSubtotal,
       ...preparedByPayload(preparedBy),
     };
+
+    // Possible duplicate? (same client + period + total, or same client + PO + period)
+    if (!isProforma) {
+      try {
+        const total = calcTotals({ lineItems: totalLineItems, markupPercent: apiData.markupPercent, applyVatOnSubtotal }).total;
+        const dups = await findDuplicateInvoices({
+          clientId: apiData.clientId, period: apiData.period, total, poNumber: apiData.poNumber, currency: apiData.currency,
+        });
+        if (dups.length > 0) {
+          const ok = await confirmDialog({
+            title: "This may be a duplicate",
+            description:
+              "These invoices look the same:\n\n" +
+              dups.map((d) => `• ${d.invoiceNumber} (${d.invoiceDate}) — ${d.currency} ${d.total.toLocaleString(undefined, { minimumFractionDigits: 2 })} — ${d.reason}`).join("\n") +
+              "\n\nSave this invoice anyway?",
+            confirmText: "Save anyway",
+            cancelText: "Go back",
+          });
+          if (!ok) return;
+        }
+      } catch {
+        // the check is a help, not a gate: if it fails, carry on
+      }
+    }
 
     savedIdRef.current = null;
     setIsUploading(true);
@@ -455,7 +490,7 @@ export default function InvoiceCreatePage() {
       const fresh = await refetchInvoices();
       const currentList = fresh.data ?? invoices ?? [];
       // (the old prefix ignored SNEPCO's no-"INV" format, so retries could pick a wrong number)
-      const prefix = buildInvoicePrefix(values.clientCode, `${uiYear}-${uiMonth}-01`);
+      const prefix = (isProforma ? buildProformaPrefix : buildInvoicePrefix)(values.clientCode, `${uiYear}-${uiMonth}-01`);
 
       const usedNumbers = new Set(currentList.map((inv) => inv.invoiceNumber).filter((n): n is string => !!n));
 
@@ -473,7 +508,7 @@ export default function InvoiceCreatePage() {
           break;
         } catch (createErr: any) {
           const msg = String(createErr?.message || "");
-          if (!(msg.includes("duplicate key") && msg.includes("invoice_number"))) throw createErr;
+          if (!/already used|duplicate key/i.test(msg)) throw createErr;
           
           usedNumbers.add(attemptInput.invoiceNumber);
           const bumpedSeq = computeNextSeq(prefix, Array.from(usedNumbers).map((n) => ({ invoiceNumber: n })), locInvoices);
@@ -563,7 +598,7 @@ savedIdRef.current = targetId;
         <Button variant="outline" size="icon" onClick={() => setLocation("/invoices")}>
           <ArrowLeft className="h-4 w-4" />
         </Button>
-        <h1 className="text-2xl font-bold tracking-tight">New Invoice</h1>
+        <h1 className="text-2xl font-bold tracking-tight">{isProforma ? "New Pro Forma Invoice" : "New Invoice"}</h1>
       </div>
 
       {wccQueueRemaining > 0 && (
@@ -939,6 +974,14 @@ savedIdRef.current = targetId;
             </CardContent>
           </Card>
 
+          {isProforma ? (
+            <Card>
+              <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
+              <CardContent className="text-sm text-muted-foreground">
+                A pro forma has no bank details. They are added when you convert it to an invoice.
+              </CardContent>
+            </Card>
+          ) : (
           <Card>
             <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -1019,12 +1062,13 @@ savedIdRef.current = targetId;
               )}
             </CardContent>
           </Card>
+          )}
 
           <div className="flex justify-end gap-4">
             <Button type="button" variant="outline" onClick={() => setLocation("/")}>Cancel</Button>
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-              {isUploading ? "Saving..." : "Save Invoice"}
+              {isUploading ? "Saving..." : isProforma ? "Save Pro Forma" : "Save Invoice"}
             </Button>
           </div>
         </form>

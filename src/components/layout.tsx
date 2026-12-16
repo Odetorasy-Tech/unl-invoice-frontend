@@ -22,6 +22,9 @@ import {
   TrendingUp,
   Upload,
   ShieldCheck,
+  Link2,
+  FileQuestion,
+  Sheet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -57,6 +60,9 @@ const MAIN_MENU: NavItem[] = [
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/reports", label: "Reports", icon: TrendingUp },
   { href: "/wcc", label: "WCC", icon: ClipboardCheck },
+  { href: "/service-entries", label: "Service Entries", icon: Link2 },
+  { href: "/proformas", label: "Pro Formas", icon: FileQuestion },
+  { href: "/tracker", label: "Offline Tracker", icon: Sheet },
 ];
 
 const OTHERS: NavItem[] = [
@@ -68,6 +74,7 @@ const OTHERS: NavItem[] = [
 // round + button on phones). Lists and detail pages have no create buttons.
 const CREATE_ITEMS: { href: string; label: string; description: string; icon: LucideIcon; action?: "bulk" }[] = [
   { href: "/invoices/new", label: "Normal invoice", description: "Standard invoice", icon: FileText },
+  { href: "/invoices/new?proforma=1", label: "Pro forma invoice", description: "No bank details; convert later", icon: FileQuestion },
   { href: "#bulk", label: "Bulk invoices", description: "Many invoices from an Excel sheet", icon: Upload, action: "bulk" },
   { href: "/location-invoices/new", label: "Location invoice", description: "Invoice by location", icon: MapPin },
   { href: "/reimbursable/new", label: "Reimbursable", description: "Create a reimbursable", icon: Banknote },
@@ -116,6 +123,9 @@ function titleFor(location: string): string {
   if (location === "/postings") return "Postings & Payments";
   if (location === "/reports") return "Reports";
   if (location.startsWith("/approvals")) return "Approvals";
+  if (location.startsWith("/service-entries")) return "Service entries";
+  if (location.startsWith("/proformas")) return "Pro forma invoices";
+  if (location.startsWith("/tracker")) return "Offline tracker";
   if (location === "/wcc") return "WCC";
   if (location.startsWith("/wcc/")) return "WCC details";
   if (location.startsWith("/location-invoices")) return "Location invoice";

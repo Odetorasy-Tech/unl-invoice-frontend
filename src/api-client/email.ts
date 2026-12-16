@@ -41,8 +41,15 @@ export type EmailSettings = {
   defaultProvider?: EmailProvider;
   providers?: { value: EmailProvider; label: string; configured: boolean }[];
 };
-export type ClientEmailSettings = { clientId: number; toEmails: string[]; ccEmails: string[]; remindersEnabled?: boolean };
-export type EmailDocumentType = "INVOICE" | "LOCATION_INVOICE" | "WCC" | "REMINDER";
+export type ClientEmailSettings = {
+  clientId: number;
+  toEmails: string[];
+  ccEmails: string[];
+  remindersEnabled?: boolean;
+  statementToEmails?: string[];
+  statementCcEmails?: string[];
+};
+export type EmailDocumentType = "INVOICE" | "PROFORMA" | "LOCATION_INVOICE" | "WCC" | "REMINDER" | "STATEMENT";
 export type EmailTemplate = {
   id: number;
   clientId: number | null;
@@ -130,7 +137,7 @@ export function useClientEmailSettings(clientId: number | null) {
 export function useUpdateClientEmailSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ clientId, data }: { clientId: number; data: { toEmails: string[]; ccEmails: string[]; remindersEnabled?: boolean } }) =>
+    mutationFn: ({ clientId, data }: { clientId: number; data: { toEmails: string[]; ccEmails: string[]; remindersEnabled?: boolean; statementToEmails?: string[]; statementCcEmails?: string[] } }) =>
       customFetch<ClientEmailSettings>(`/api/clients/${clientId}/email-settings`, {
         method: "PUT",
         body: JSON.stringify(data),
@@ -368,5 +375,30 @@ export function useReject() {
     mutationFn: ({ id, note }: { id: number; note: string }) =>
       customFetch<EmailApproval>(`/api/approvals/${id}/reject`, { method: "POST", body: JSON.stringify({ note }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["approvals"] }),
+  });
+}
+
+// ── Email history for one document ──────────────────────────────────────
+export type EmailLogEntry = {
+  id: number;
+  documentType: string;
+  documentIds: number[];
+  toEmails: string[];
+  ccEmails: string[];
+  subject: string;
+  status: "SENT" | "FAILED";
+  provider: string;
+  error: string | null;
+  sentByUserId: string | null;
+  attachments: { filename: string; size: number }[];
+  createdAt: string;
+};
+
+export function useEmailHistory(documentType: string, documentId: number | undefined) {
+  return useQuery({
+    queryKey: ["email-history", documentType, documentId],
+    queryFn: () =>
+      customFetch<EmailLogEntry[]>(`/api/email/logs?documentType=${documentType}&documentId=${documentId}`),
+    enabled: !!documentId,
   });
 }

@@ -143,7 +143,7 @@ export function InvoiceTemplate({
 
       {/* ── INVOICE title ── */}
       <div className="text-center mb-4 mt-1">
-        <h1 className="text-[16px] font-bold">INVOICE</h1>
+        <h1 className="text-[16px] font-bold">{(invoice as any).isProforma ? "PRO FORMA INVOICE" : "INVOICE"}</h1>
       </div>
 
       {/* ── Bill To / Invoice Details ── */}
@@ -425,7 +425,10 @@ export function InvoiceTemplate({
         </tbody>
       </table>
 
-      {/* ── Bank Details: matches generateInvoicePdf.tsx ── */}
+      {/* ── Bank Details: matches generateInvoicePdf.tsx (none on a pro forma) ── */}
+      {(invoice as any).isProforma ? (
+        <p className="text-[12px] italic mb-6">This is a pro forma invoice and is not a demand for payment.</p>
+      ) : (
       <div className="text-[12px] leading-[1.6] mb-6">
         {isEssoPaidToHelix ? (
           <>
@@ -506,6 +509,7 @@ export function InvoiceTemplate({
           </>
         )}
       </div>
+      )}
 
       {/* ── Signature ── */}
       <div className="mt-6">

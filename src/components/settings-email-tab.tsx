@@ -34,9 +34,11 @@ import { useToast } from "@/hooks/use-toast";
 
 const DOC_TYPES: { value: EmailDocumentType; label: string }[] = [
   { value: "INVOICE", label: "Invoice" },
+  { value: "PROFORMA", label: "Pro forma invoice" },
   { value: "LOCATION_INVOICE", label: "Location invoice (sent as a batch)" },
   { value: "WCC", label: "WCC" },
   { value: "REMINDER", label: "Overdue reminder (to clients)" },
+  { value: "STATEMENT", label: "Statement of account / ageing" },
 ];
 
 function OutlookConnection() {

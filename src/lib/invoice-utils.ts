@@ -74,6 +74,12 @@ export function buildInvoicePrefix(clientCode: string, isoDate: string): string 
   return clientCode === "SNEPCO" ? `${base}${yy}${mm}` : `${base}INV${yy}${mm}`;
 }
 
+/** Pro forma numbers: "PF" in the middle, e.g. UNLSNEPCOPF261201. */
+export function buildProformaPrefix(clientCode: string, isoDate: string): string {
+  const [yyyy, mm] = isoDate.split("-");
+  return `${getInvoiceCodePrefix(clientCode)}PF${(yyyy || "").slice(-2)}${mm}`;
+}
+
 /** Location invoices store several numbers in one field ("A01,A02"); flatten them. */
 function flattenNumbers(numbers: Iterable<string | null | undefined>): string[] {
   const out: string[] = [];

@@ -12,3 +12,4 @@ export * from './generated/api.schemas';
 export * from "./email";
 export * from "./sap";
 export * from "./admin";
+export * from "./service-entries";

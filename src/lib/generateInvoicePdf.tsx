@@ -117,7 +117,7 @@ export async function generateInvoicePdfBytes(
   // ── INVOICE title ──
   doc.setFont("times", "bold");
   doc.setFontSize(14);
-  doc.text("INVOICE", pageWidth / 2, y, { align: "center" });
+  doc.text((invoice as any).isProforma ? "PRO FORMA INVOICE" : "INVOICE", pageWidth / 2, y, { align: "center" });
   y += 10;
 
   // ── Bill To (left) / Invoice meta (right) ──
@@ -382,6 +382,13 @@ export async function generateInvoicePdfBytes(
   // @ts-expect-error
   y = doc.lastAutoTable.finalY + 10;
 
+  if ((invoice as any).isProforma) {
+    // pro forma: no bank details
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "italic");
+    doc.text("This is a pro forma invoice and is not a demand for payment.", marginX, y);
+    y += 6;
+  } else {
   // ── Bank Details (kept together on one page) ──
   let bankRows = 1 + 2 + 2; // title, bank + address, account name + number
   if (snapshot.swiftCode) bankRows++;
@@ -428,6 +435,7 @@ export async function generateInvoicePdfBytes(
   }
   bankRow("Account Name:", snapshot.accountName || "", y); y += 5;
   bankRow("Account Number:", snapshot.accountNumber || "", y); y += 10;
+  }
 
   // ── Signature (moves to a new page if it would hit the footer) ──
   y = ensureSpace(doc, y, 48, layout);

@@ -26,7 +26,16 @@ const TYPES = {
 type TypeKey = keyof typeof TYPES;
 
 // MUST be module-level (stable identity) — useListView depends on them.
-const DEFAULT_FILTERS = { type: "ALL", client: "ALL", from: "", to: "", invoicing: "ALL" };
+const DEFAULT_FILTERS = { type: "ALL", client: "ALL", from: "", to: "", invoicing: "ALL", seStatus: "ALL" };
+
+// SE status from the server (WCC -> SE -> invoice)
+const SE_STATUS: Record<string, { label: string; className: string }> = {
+  NO_SE: { label: "No SE yet", className: "border-amber-300 text-amber-700" },
+  PARTLY_SE: { label: "Partly SE'd", className: "border-sky-300 text-sky-700" },
+  FULLY_SE: { label: "Fully SE'd", className: "border-indigo-300 text-indigo-700" },
+  INVOICED: { label: "Invoiced", className: "border-violet-300 text-violet-700" },
+  PAID: { label: "Paid", className: "border-green-300 text-green-700" },
+};
 const DEFAULT_SORT = { key: "created", dir: "desc" } as const;
 
 interface Row {
@@ -79,6 +88,12 @@ const WccRow = memo(function WccRow({
       </td>
       <td className="p-3 text-right font-mono">${fmtMoney(row.usd)}</td>
       <td className="p-3 text-right font-mono">₦{fmtMoney(row.ngn)}</td>
+      <td className="p-3">
+        {(() => {
+          const st = SE_STATUS[(wcc as any).seStatus ?? ""];
+          return st ? <Badge variant="outline" className={`whitespace-nowrap text-[11px] ${st.className}`}>{st.label}</Badge> : <span className="text-muted-foreground">—</span>;
+        })()}
+      </td>
       <td className="p-3">
         {row.lines ? (
           <Badge variant={row.lines.total > 0 && row.lines.invoiced === row.lines.total ? "default" : "outline"} className="font-mono text-[11px]">
@@ -177,6 +192,7 @@ export default function WccList() {
     () =>
       rows.filter((r) => {
         if (filters.client !== "ALL" && String(r.wcc.clientId) !== filters.client) return false;
+        if (filters.seStatus !== "ALL" && (r.wcc as any).seStatus !== filters.seStatus) return false;
         if (!inDayRange(r.day, filters.from, filters.to)) return false;
         if (filters.invoicing !== "ALL" && r.lines) {
           const done = r.lines.total > 0 && r.lines.invoiced === r.lines.total;
@@ -185,7 +201,7 @@ export default function WccList() {
         }
         return terms.length === 0 || matchesTerms(r.hay, terms);
       }),
-    [rows, filters.client, filters.from, filters.to, filters.invoicing, terms],
+    [rows, filters.client, filters.from, filters.to, filters.invoicing, filters.seStatus, terms],
   );
 
   const typeCounts = useMemo(() => {
@@ -223,11 +239,12 @@ export default function WccList() {
   const chips: FilterChip[] = [
     filters.type !== "ALL" && { key: "type", label: `Type: ${TYPES[filters.type as TypeKey]?.label ?? filters.type}`, onRemove: () => view.setFilter("type", "ALL") },
     filters.client !== "ALL" && { key: "client", label: `Client: ${clientLabel ?? filters.client}`, onRemove: () => view.setFilter("client", "ALL") },
+    filters.seStatus !== "ALL" && { key: "se", label: `SE: ${SE_STATUS[filters.seStatus]?.label ?? filters.seStatus}`, onRemove: () => view.setFilter("seStatus", "ALL") },
     filters.invoicing !== "ALL" && { key: "inv", label: filters.invoicing === "DONE" ? "Fully invoiced" : "Not fully invoiced", onRemove: () => view.setFilter("invoicing", "ALL") },
     filters.from && { key: "from", label: `From ${filters.from}`, onRemove: () => view.setFilter("from", "") },
     filters.to && { key: "to", label: `To ${filters.to}`, onRemove: () => view.setFilter("to", "") },
   ].filter(Boolean) as FilterChip[];
-  const popoverCount = [filters.from, filters.to, filters.invoicing !== "ALL" ? "x" : ""].filter(Boolean).length;
+  const popoverCount = [filters.from, filters.to, filters.invoicing !== "ALL" ? "x" : "", filters.seStatus !== "ALL" ? "x" : ""].filter(Boolean).length;
 
   const th = "p-3 font-semibold";
   const head = (label: string, key: string, opts: { firstDir?: "asc" | "desc"; align?: "left" | "right" } = {}) => (
@@ -286,6 +303,16 @@ export default function WccList() {
                 <Input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => view.setFilter("to", e.target.value)} className="h-9 rounded-lg" />
               </div>
             </div>
+            <div className="space-y-2">
+              <Label className="text-xs">SE status</Label>
+              <Select value={filters.seStatus} onValueChange={(v) => view.setFilter("seStatus", v)}>
+                <SelectTrigger className="h-9 rounded-lg"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Any</SelectItem>
+                  {Object.entries(SE_STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             {hasLineData && (
               <div className="space-y-2">
                 <Label className="text-xs">Invoicing</Label>
@@ -342,6 +369,7 @@ export default function WccList() {
                 {head("Well / Job", "well")}
                 {head("USD", "usd", { firstDir: "desc", align: "right" })}
                 {head("NGN", "ngn", { firstDir: "desc", align: "right" })}
+                <th scope="col" className={th}>SE status</th>
                 <th scope="col" className={th}>Invoicing</th>
                 {head("Created", "created", { firstDir: "desc" })}
                 <th scope="col" className="w-20 p-3"><span className="sr-only">Actions</span></th>
@@ -350,11 +378,11 @@ export default function WccList() {
             <tbody className="divide-y">
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={i}><td colSpan={9} className="p-3"><Skeleton className="h-10 w-full" /></td></tr>
+                  <tr key={i}><td colSpan={10} className="p-3"><Skeleton className="h-10 w-full" /></td></tr>
                 ))
               ) : pageInfo.pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9}>
+                  <td colSpan={10}>
                     <EmptyState
                       icon={<ClipboardCheck className="h-8 w-8" />}
                       title={rows.length === 0 ? "No WCCs yet" : "No WCCs match your search"}
@@ -373,7 +401,7 @@ export default function WccList() {
                   <td colSpan={4} className="p-3 text-muted-foreground">Total of {filtered.length.toLocaleString()} matching WCC{filtered.length === 1 ? "" : "s"} (all pages)</td>
                   <td className="p-3 text-right font-mono font-semibold">${fmtMoney(totals.usd)}</td>
                   <td className="p-3 text-right font-mono font-semibold">₦{fmtMoney(totals.ngn)}</td>
-                  <td colSpan={3} />
+                  <td colSpan={4} />
                 </tr>
               </tfoot>
             )}

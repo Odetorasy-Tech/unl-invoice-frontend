@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useLocation, useParams } from "wouter";
+import { WccServiceEntries } from "@/components/wcc-service-entries";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Download, Loader2, FileText, ImageIcon, Pencil, Receipt, Trash2, Upload, GripVertical, Settings2, X, Mail } from "lucide-react";
 import { SendEmailDialog } from "@/components/send-email-dialog";
@@ -255,6 +256,8 @@ export default function WccDetail() {
       queryClient.invalidateQueries({ queryKey: ["wcc", id] }),
       queryClient.invalidateQueries({ queryKey: getListWccDocumentsQueryKey(id) }),
       queryClient.invalidateQueries({ queryKey: getListInvoicesQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: ["wcc-service-entries", id] }),
+      queryClient.invalidateQueries({ queryKey: ["service-entries"] }),
     ]);
   }, [queryClient, id]);
 
@@ -806,6 +809,8 @@ export default function WccDetail() {
               </Table>
             </CardContent>
           </Card>
+
+          <WccServiceEntries wccId={id} clientId={wcc?.clientId} />
         </div>
 
         <div className="space-y-6">

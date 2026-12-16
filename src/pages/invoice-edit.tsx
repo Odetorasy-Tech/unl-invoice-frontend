@@ -438,7 +438,9 @@ export default function InvoiceEditPage() {
     let splits: InvoiceInput["splits"] | undefined;
     let bankAccountId: number;
 
-    if (pm === "split") {
+    if ((invoice as any)?.isProforma) {
+      bankAccountId = undefined as unknown as number; // pro forma: no bank (the server ignores it)
+    } else if (pm === "split") {
       const clean = (rawSplits || []).filter((s) => s.bankAccountId);
       if (clean.length === 0) return toast({ title: "Add at least one payment split", variant: "destructive" });
       const sum = clean.reduce((a, s) => a + toNum(s.percent), 0);
@@ -856,6 +858,14 @@ export default function InvoiceEditPage() {
             </CardContent>
           </Card>
 
+          {(invoice as any)?.isProforma ? (
+            <Card>
+              <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
+              <CardContent className="text-sm text-muted-foreground">
+                A pro forma has no bank details. They are added when you convert it to an invoice.
+              </CardContent>
+            </Card>
+          ) : (
           <Card>
             <CardHeader><CardTitle>Payment</CardTitle></CardHeader>
             <CardContent className="space-y-4">
@@ -937,6 +947,7 @@ export default function InvoiceEditPage() {
               )}
             </CardContent>
           </Card>
+          )}
 
           <div className="flex justify-end gap-4">
             <Button type="button" variant="outline" onClick={() => setLocation(backTo)} disabled={isBusy}>Cancel</Button>

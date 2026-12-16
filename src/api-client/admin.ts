@@ -329,3 +329,59 @@ export function useBulkCreateInvoices() {
     },
   });
 }
+
+// ── Ageing / statements of account ──────────────────────────────────────
+export const AGEING_BUCKETS = ["Not due", "1-30 days", "31-60 days", "61-90 days", "Over 90 days", "No due date"] as const;
+export type AgeingBucket = (typeof AGEING_BUCKETS)[number];
+export type AgeingSummaryRow = { clientId: number; clientName: string; currency: string; total: number; count: number } & Record<AgeingBucket, number>;
+export type AgeingRow = {
+  documentType: string;
+  id: number;
+  number: string;
+  date: string;
+  clientId: number;
+  clientName: string;
+  currency: string;
+  amountDue: number;
+  received: number;
+  outstanding: number;
+  sentDate: string | null;
+  dueDate: string | null;
+  daysOverdue: number | null;
+  aging: AgeingBucket;
+};
+export type AgeingReport = {
+  buckets: AgeingBucket[];
+  summary: AgeingSummaryRow[];
+  totals: Record<string, Record<AgeingBucket | "total" | "count", number>>;
+  rows: AgeingRow[];
+};
+
+export function useAgeing(params: { clientId?: number | null; stage: "sent" | "all" }) {
+  const qs = new URLSearchParams({ stage: params.stage });
+  if (params.clientId) qs.set("clientId", String(params.clientId));
+  return useQuery({
+    queryKey: ["ageing", params],
+    queryFn: () => customFetch<AgeingReport>(`/api/reports/ageing?${qs}`),
+  });
+}
+
+export function ageingExcelUrl(params: { clientId?: number | null; stage: "sent" | "all" }) {
+  const qs = new URLSearchParams({ stage: params.stage });
+  if (params.clientId) qs.set("clientId", String(params.clientId));
+  return apiUrl(`/api/reports/ageing/download?${qs}`);
+}
+
+export function statementPdfUrl(clientId: number, stage: "sent" | "all" = "sent") {
+  return apiUrl(`/api/reports/ageing/statement/${clientId}?stage=${stage}`);
+}
+
+export function useSendStatements() {
+  return useMutation({
+    mutationFn: (clientIds: number[]) =>
+      customFetch<{ results: { clientId: number; clientName: string; ok: boolean; message: string }[] }>(
+        "/api/reports/ageing/send",
+        { method: "POST", body: JSON.stringify({ clientIds }) },
+      ),
+  });
+}

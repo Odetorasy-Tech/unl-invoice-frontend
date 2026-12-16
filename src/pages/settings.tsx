@@ -143,6 +143,8 @@ function ClientDialog({
   const updateReportSettings = useUpdateClientReportSettings();
   const { data: reportSettings } = useClientReportSettings(open && client ? client.id : null);
   const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [statementTo, setStatementTo] = useState("");
+  const [statementCc, setStatementCc] = useState("");
   const [reportLabel, setReportLabel] = useState("");
   const [reportSplits, setReportSplits] = useState("");
   const { data: bankAccountsData } = useListBankAccounts();
@@ -191,6 +193,8 @@ function ClientDialog({
     setEmailTo((clientEmail?.toEmails ?? []).join(", "));
     setEmailCc((clientEmail?.ccEmails ?? []).join(", "));
     setRemindersEnabled(clientEmail?.remindersEnabled ?? true);
+    setStatementTo((clientEmail?.statementToEmails ?? []).join(", "));
+    setStatementCc((clientEmail?.statementCcEmails ?? []).join(", "));
   }, [open, clientEmail]);
 
   useEffect(() => {
@@ -263,7 +267,13 @@ function ClientDialog({
         });
         await updateClientEmail.mutateAsync({
           clientId: savedId,
-          data: { toEmails: parseEmailList(emailTo), ccEmails: parseEmailList(emailCc), remindersEnabled },
+          data: {
+            toEmails: parseEmailList(emailTo),
+            ccEmails: parseEmailList(emailCc),
+            remindersEnabled,
+            statementToEmails: parseEmailList(statementTo),
+            statementCcEmails: parseEmailList(statementCc),
+          },
         });
         await updateReportSettings.mutateAsync({
           clientId: savedId,
@@ -397,6 +407,22 @@ function ClientDialog({
                 <p className="text-xs text-muted-foreground">Include this client in the weekly overdue reminder emails.</p>
               </div>
               <Switch id="client-reminders" checked={remindersEnabled} onCheckedChange={setRemindersEnabled} />
+            </div>
+          </div>
+          <div className="space-y-3 rounded-md border border-input p-3">
+            <div>
+              <Label>Statement / ageing recipients (vendor services)</Label>
+              <p className="text-xs text-muted-foreground">
+                Where statements of account go. Leave empty to use the invoice recipients above.
+              </p>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="client-statement-to" className="text-xs">To</Label>
+              <Input id="client-statement-to" value={statementTo} onChange={(e) => setStatementTo(e.target.value)} placeholder="vendorservices@client.com" />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="client-statement-cc" className="text-xs">CC</Label>
+              <Input id="client-statement-cc" value={statementCc} onChange={(e) => setStatementCc(e.target.value)} placeholder="Optional" />
             </div>
           </div>
           <div className="space-y-2 rounded-md border border-input p-3">

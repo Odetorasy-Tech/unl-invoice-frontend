@@ -1,4 +1,4 @@
-// Reports: cash forecast, WCCs waiting to be invoiced, the Monday report,
+// Reports: ageing, cash forecast, WCCs waiting to be invoiced, the Monday report,
 // and overdue reminders.
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
@@ -15,7 +15,13 @@ import {
   wccsToInvoiceExportUrl,
   weeklyReportExportUrl,
   type ReminderResult,
+  AGEING_BUCKETS,
+  ageingExcelUrl,
+  statementPdfUrl,
+  useAgeing,
+  useSendStatements,
 } from "@/api-client";
+import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -442,18 +448,187 @@ function RemindersTab() {
   );
 }
 
+// ── Ageing ───────────────────────────────────────────────────────────────
+function AgeingTab() {
+  const [clientId, setClientId] = useState("all-clients");
+  const [stage, setStage] = useState<"sent" | "all">("sent");
+  const [currency, setCurrency] = useState("ALL");
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const { data, isLoading } = useAgeing({ clientId: clientIdOf(clientId), stage });
+  const send = useSendStatements();
+  const canSend = useHasRole("PREPARER");
+  const { toast } = useToast();
+  const [results, setResults] = useState<{ clientName: string; ok: boolean; message: string }[] | null>(null);
+
+  const rows = (data?.summary ?? []).filter((r) => currency === "ALL" || r.currency === currency);
+  const clientIds = [...new Set(rows.map((r) => r.clientId))];
+  const allPicked = clientIds.length > 0 && clientIds.every((id) => picked.has(id));
+  const toggle = (id: number, on: boolean) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+
+  const sendStatements = async () => {
+    const ids = [...picked];
+    const ok = await confirmDialog({
+      title: `Email statements to ${ids.length} client${ids.length === 1 ? "" : "s"}?`,
+      description:
+        "Each client gets a PDF and Excel statement of what is outstanding, at their statement (vendor services) address. Clients with no statement address use their invoice address.",
+      confirmText: "Send statements",
+    });
+    if (!ok) return;
+    try {
+      const res = await send.mutateAsync(ids);
+      setResults(res.results);
+      toast({ title: `${res.results.filter((r) => r.ok).length} of ${res.results.length} sent` });
+    } catch (err) {
+      errorDialog({ title: "Statements not sent", message: apiErrorMessage(err) });
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <ClientSelect value={clientId} onChange={setClientId} />
+        <div className="space-y-1">
+          <Label className="text-xs">Invoices</Label>
+          <Select value={stage} onValueChange={(v) => setStage(v as "sent" | "all")}>
+            <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="sent">Sent to the client</SelectItem>
+              <SelectItem value="all">All unpaid (incl. not sent)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Currency</Label>
+          <Select value={currency} onValueChange={setCurrency}>
+            <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All</SelectItem>
+              <SelectItem value="USD">USD</SelectItem>
+              <SelectItem value="NGN">NGN</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="ml-auto flex gap-2">
+          <Button variant="outline" asChild>
+            <a href={ageingExcelUrl({ clientId: clientIdOf(clientId), stage })}><Download className="mr-2 h-4 w-4" />Excel</a>
+          </Button>
+          {canSend && (
+            <Button onClick={sendStatements} disabled={picked.size === 0 || send.isPending}>
+              <Mail className="mr-2 h-4 w-4" />Email statements ({picked.size})
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {data && Object.keys(data.totals).length > 0 && (
+        <div className="grid gap-3 md:grid-cols-2">
+          {Object.entries(data.totals)
+            .filter(([cur]) => currency === "ALL" || cur === currency)
+            .map(([cur, t]) => (
+              <Card key={cur}>
+                <CardHeader className="pb-2"><CardTitle className="text-base">{cur} outstanding: {money(t.total)}</CardTitle></CardHeader>
+                <CardContent className="grid grid-cols-3 gap-2 text-xs">
+                  {AGEING_BUCKETS.filter((b) => t[b]).map((b) => (
+                    <div key={b}>
+                      <div className="text-muted-foreground">{b}</div>
+                      <div className={`font-mono ${b === "Over 90 days" ? "text-destructive font-semibold" : ""}`}>{money(t[b])}</div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            ))}
+        </div>
+      )}
+
+      {isLoading ? (
+        <Skeleton className="h-64 w-full" />
+      ) : (
+        <div className="bg-card border rounded-2xl overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {canSend && (
+                  <TableHead className="w-8">
+                    <Checkbox checked={allPicked} onCheckedChange={(v) => setPicked(v === true ? new Set(clientIds) : new Set())} />
+                  </TableHead>
+                )}
+                <TableHead>Client</TableHead>
+                <TableHead>Cur.</TableHead>
+                {AGEING_BUCKETS.map((b) => <TableHead key={b} className="text-right whitespace-nowrap">{b}</TableHead>)}
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.length === 0 && (
+                <TableRow><TableCell colSpan={11} className="text-center text-muted-foreground py-8">Nothing outstanding.</TableCell></TableRow>
+              )}
+              {rows.map((r) => (
+                <TableRow key={`${r.clientId}:${r.currency}`}>
+                  {canSend && (
+                    <TableCell><Checkbox checked={picked.has(r.clientId)} onCheckedChange={(v) => toggle(r.clientId, v === true)} /></TableCell>
+                  )}
+                  <TableCell className="font-medium">{r.clientName} <span className="text-xs text-muted-foreground">({r.count})</span></TableCell>
+                  <TableCell>{r.currency}</TableCell>
+                  {AGEING_BUCKETS.map((b) => (
+                    <TableCell key={b} className={`text-right font-mono text-sm ${b === "Over 90 days" && r[b] ? "text-destructive" : ""}`}>
+                      {r[b] ? money(r[b]) : "—"}
+                    </TableCell>
+                  ))}
+                  <TableCell className="text-right font-mono font-semibold">{money(r.total)}</TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="sm" asChild>
+                      <a href={statementPdfUrl(r.clientId, stage)} title="Statement of account (PDF)"><Download className="h-4 w-4" /></a>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <Dialog open={!!results} onOpenChange={(o) => !o && setResults(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Statements</DialogTitle>
+            <DialogDescription>What happened for each client.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 text-sm">
+            {results?.map((r) => (
+              <div key={r.clientName} className="flex gap-2">
+                <Badge variant={r.ok ? "secondary" : "destructive"}>{r.ok ? "Sent" : "Not sent"}</Badge>
+                <span className="font-medium">{r.clientName}</span>
+                <span className="text-muted-foreground">{r.message}</span>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 export default function ReportsPage() {
   return (
     <div className="space-y-6">
-      <Tabs defaultValue="forecast">
+      <Tabs defaultValue="ageing">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList className="w-max">
+            <TabsTrigger value="ageing">Ageing</TabsTrigger>
             <TabsTrigger value="forecast">Cash forecast</TabsTrigger>
             <TabsTrigger value="wccs">WCCs to invoice</TabsTrigger>
             <TabsTrigger value="weekly">Monday report</TabsTrigger>
             <TabsTrigger value="reminders">Overdue reminders</TabsTrigger>
           </TabsList>
         </div>
+        <TabsContent value="ageing" className="mt-6"><AgeingTab /></TabsContent>
         <TabsContent value="forecast" className="mt-6"><CashForecastTab /></TabsContent>
         <TabsContent value="wccs" className="mt-6"><WccsTab /></TabsContent>
         <TabsContent value="weekly" className="mt-6"><WeeklyTab /></TabsContent>

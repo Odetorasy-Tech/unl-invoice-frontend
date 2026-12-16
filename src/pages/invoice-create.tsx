@@ -5,6 +5,7 @@ import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/uplo
 import { InvoiceProgressDialog, useProgressModal } from "@/components/InvoiceProgressDialog";
 import { allocateInvoiceNumbers, buildInvoicePrefix, buildProformaPrefix, calcTotals, toNum } from "@/lib/invoice-utils";
 import { useState, useEffect, useRef, useMemo } from "react";
+import { MarkupSelect } from "@/components/markup-select";
 import { useLocation } from "wouter";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -85,12 +86,6 @@ const lineItemSchema = z.object({
   rate: z.coerce.number().refine((val) => val !== 0, { message: "Cannot be zero" }),
   amount: z.number(),
 });
-
-const MARKUP_OPTIONS = [
-  { label: "None (0%)", value: 0 },
-  { label: "7.5%", value: 7.5 },
-  { label: "10%", value: 10 },
-] as const;
 
 const ESSO_LOCATION_DEFAULTS: Record<"ERHA" | "USAN", { poNumber: string; contractNo: string }> = {
   ERHA: { poNumber: "4501839449/1", contractNo: "A4028034/4600074025" },
@@ -734,16 +729,15 @@ savedIdRef.current = targetId;
                 <FormField control={form.control} name="markupPercent" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Service Charge / Markup</FormLabel>
-                    <Select onValueChange={(v) => {
-                      const num = Number(v);
-                      field.onChange(num);
-                      if (num > 0) form.setValue("applyVatOnSubtotal", false);
-                    }} value={String(field.value)}>
-                      <FormControl><SelectTrigger><SelectValue placeholder="Select markup" /></SelectTrigger></FormControl>
-                      <SelectContent>
-                        {MARKUP_OPTIONS.map((opt) => (<SelectItem key={opt.value} value={String(opt.value)}>{opt.label}</SelectItem>))}
-                      </SelectContent>
-                    </Select>
+                    <FormControl>
+                      <MarkupSelect
+                        value={field.value}
+                        onChange={(num) => {
+                          field.onChange(num);
+                          if (num > 0) form.setValue("applyVatOnSubtotal", false);
+                        }}
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />

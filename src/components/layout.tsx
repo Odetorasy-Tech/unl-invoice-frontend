@@ -24,7 +24,7 @@ import {
   ShieldCheck,
   Link2,
   FileQuestion,
-  Sheet,
+  Sheet as SheetIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -62,7 +62,7 @@ const MAIN_MENU: NavItem[] = [
   { href: "/wcc", label: "WCC", icon: ClipboardCheck },
   { href: "/service-entries", label: "Service Entries", icon: Link2 },
   { href: "/proformas", label: "Pro Formas", icon: FileQuestion },
-  { href: "/tracker", label: "Offline Tracker", icon: Sheet },
+  { href: "/tracker", label: "Offline Tracker", icon: SheetIcon },
 ];
 
 const OTHERS: NavItem[] = [

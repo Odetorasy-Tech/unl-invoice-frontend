@@ -10,6 +10,7 @@
 import { errorDialog } from "@/components/feedback";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
+import { MarkupSelect } from "@/components/markup-select";
 import { useLocation, useRoute } from "wouter";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -60,12 +61,6 @@ import {
   toDateInput,
   toNum,
 } from "@/lib/invoice-utils";
-
-const MARKUP_OPTIONS = [
-  { label: "None (0%)", value: 0 },
-  { label: "7.5%", value: 7.5 },
-  { label: "10%", value: 10 },
-];
 
 const ESSO_WELLS = ["ERHA", "USAN"];
 const isWellClient = (code: string) => code === "ESSO" || code === "REN" || code === "SNEPCO";
@@ -299,10 +294,6 @@ export default function InvoiceEditPage() {
     return selected && !base.some((a) => a.id === selected.id) ? [...base, selected] : base;
   }, [activeBanks, allBankAccounts, watchedCurrency, selectedBankId]);
 
-  const markupOptions = useMemo(() => {
-    const m = toNum(markupPercent);
-    return MARKUP_OPTIONS.some((o) => o.value === m) ? MARKUP_OPTIONS : [...MARKUP_OPTIONS, { label: `${m}%`, value: m }];
-  }, [markupPercent]);
 
   const wellOptions = useMemo(() => {
     const current = form.getValues("rigWellName");
@@ -639,19 +630,15 @@ export default function InvoiceEditPage() {
                 <FormField control={form.control} name="markupPercent" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Service Charge / Markup</FormLabel>
-                    <Select
-                      onValueChange={(v) => {
-                        const num = Number(v);
-                        field.onChange(num);
-                        if (num > 0) form.setValue("applyVatOnSubtotal", false);
-                      }}
-                      value={String(toNum(field.value))}
-                    >
-                      <FormControl><SelectTrigger><SelectValue placeholder="Select markup" /></SelectTrigger></FormControl>
-                      <SelectContent>
-                        {markupOptions.map((opt) => (<SelectItem key={opt.value} value={String(opt.value)}>{opt.label}</SelectItem>))}
-                      </SelectContent>
-                    </Select>
+                    <FormControl>
+                      <MarkupSelect
+                        value={toNum(field.value)}
+                        onChange={(num) => {
+                          field.onChange(num);
+                          if (num > 0) form.setValue("applyVatOnSubtotal", false);
+                        }}
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />

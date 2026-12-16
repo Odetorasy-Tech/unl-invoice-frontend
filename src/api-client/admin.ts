@@ -293,6 +293,9 @@ export type BulkInvoicePlan = {
   currency: string;
   split: string;
   total: number;
+  proforma?: boolean;
+  period?: string;
+  possibleDuplicates?: string[];
 };
 
 export type BulkInvoiceResult = {
@@ -300,6 +303,7 @@ export type BulkInvoiceResult = {
   created: number;
   invoices: BulkInvoicePlan[];
   errors: string[];
+  warnings?: string[];
 };
 
 export function bulkInvoiceTemplateUrl() {
@@ -321,7 +325,7 @@ export function useBulkCreateInvoices() {
         body: form,
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok && !Array.isArray(body.errors)) throw new Error(body.error || "Upload failed");
+      if (!res.ok && !Array.isArray(body.errors)) throw new Error(body.error || body.detail || "Upload failed");
       return body as BulkInvoiceResult;
     },
     onSuccess: (r, v) => {

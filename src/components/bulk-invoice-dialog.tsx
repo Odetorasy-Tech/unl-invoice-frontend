@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
+import { confirmDialog } from "@/components/feedback";
 import { Download } from "lucide-react";
 
 const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -53,7 +54,8 @@ export function BulkInvoiceDialog({ open, onOpenChange }: { open: boolean; onOpe
           <DialogTitle>Bulk create invoices</DialogTitle>
           <DialogDescription>
             Fill the template: one row per line item, the client's code on each row, and the same
-            "Invoice group" for lines of one invoice. Leave the invoice number blank to number them automatically.
+            "Invoice group" for lines of one invoice. The app gives every invoice its number. Use the new
+            template: it also has Markup amount (a set value) and Pro forma.
           </DialogDescription>
         </DialogHeader>
 
@@ -81,13 +83,23 @@ export function BulkInvoiceDialog({ open, onOpenChange }: { open: boolean; onOpe
           </div>
         )}
 
+        {result && (result.warnings?.length ?? 0) > 0 && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="mb-1 font-medium">Possible duplicates. Check before creating.</p>
+            <ul className="list-disc space-y-0.5 pl-5">
+              {result.warnings!.slice(0, 30).map((w) => <li key={w}>{w}</li>)}
+            </ul>
+          </div>
+        )}
+
         {result && result.invoices.length > 0 && (
           <div className="overflow-x-auto rounded-md border">
             <Table>
               <TableHeader><TableRow>
                 <TableHead>Group</TableHead>
                 <TableHead>Client</TableHead>
-                <TableHead>Invoice number</TableHead>
+                <TableHead>Invoice number (given by the app)</TableHead>
+                <TableHead>Period</TableHead>
                 <TableHead className="text-right">Lines</TableHead>
                 <TableHead>Split</TableHead>
                 <TableHead className="text-right">Total</TableHead>
@@ -99,7 +111,10 @@ export function BulkInvoiceDialog({ open, onOpenChange }: { open: boolean; onOpe
                     <TableCell>{p.clientCode}</TableCell>
                     <TableCell className="font-mono text-xs">
                       {p.invoiceNumber}{p.invoiceCount > 1 ? ` (+${p.invoiceCount - 1})` : ""}
+                      {p.proforma && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] text-violet-700">PF</span>}
+                      {(p.possibleDuplicates?.length ?? 0) > 0 && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] text-amber-800">dup?</span>}
                     </TableCell>
+                    <TableCell className="text-xs">{p.period}</TableCell>
                     <TableCell className="text-right">{p.lines}</TableCell>
                     <TableCell>{p.split}</TableCell>
                     <TableCell className="text-right tabular-nums">{p.currency} {money(p.total)}</TableCell>
@@ -112,7 +127,20 @@ export function BulkInvoiceDialog({ open, onOpenChange }: { open: boolean; onOpe
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={create} disabled={!result?.ok || !count || bulk.isPending}>
+          <Button
+            onClick={async () => {
+              if ((result?.warnings?.length ?? 0) > 0) {
+                const go = await confirmDialog({
+                  title: "Create anyway?",
+                  description: `${result!.warnings!.length} invoice(s) look like ones already in the app.`,
+                  confirmText: "Create anyway",
+                });
+                if (!go) return;
+              }
+              void create();
+            }}
+            disabled={!result?.ok || !count || bulk.isPending}
+          >
             Create {count || ""} invoice{count === 1 ? "" : "s"}
           </Button>
         </DialogFooter>

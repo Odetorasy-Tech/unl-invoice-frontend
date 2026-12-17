@@ -135,7 +135,11 @@ export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId
               <TableRow key={se.id} className="cursor-pointer" onClick={() => setEditing(se)}>
                 <TableCell className="font-mono font-medium">{se.seNumber}</TableCell>
                 <TableCell className="text-right font-mono text-sm whitespace-nowrap">
-                  {[se.amountUsd != null ? `USD ${money(se.amountUsd)}` : "", se.amountNgn != null ? `NGN ${money(se.amountNgn)}` : ""].filter(Boolean).join(" · ") || "—"}
+                  {[
+                    (se.effectiveUsd ?? se.amountUsd) != null ? `USD ${money((se.effectiveUsd ?? se.amountUsd)!)}` : "",
+                    (se.effectiveNgn ?? se.amountNgn) != null ? `NGN ${money((se.effectiveNgn ?? se.amountNgn)!)}` : "",
+                  ].filter(Boolean).join(" · ") || "—"}
+                  {se.amountFromInvoices && <span className="block text-[11px] text-muted-foreground">from its invoices, before VAT</span>}
                 </TableCell>
                 <TableCell className="text-sm">
                   {se.invoices.length === 0 ? (

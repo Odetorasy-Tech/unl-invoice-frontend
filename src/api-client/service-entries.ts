@@ -23,6 +23,10 @@ export type ServiceEntry = {
   poNumber: string;
   amountUsd: number | null;
   amountNgn: number | null;
+  /** own amount, or what its invoices billed before VAT */
+  effectiveUsd?: number | null;
+  effectiveNgn?: number | null;
+  amountFromInvoices?: boolean;
   seDate: string | null;
   notes: string;
   invoices: SeInvoice[];

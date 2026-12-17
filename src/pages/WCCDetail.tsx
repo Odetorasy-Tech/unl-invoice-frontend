@@ -241,14 +241,22 @@ export default function WccDetail() {
 
   const linesMissingAmount = selectedLines.filter((li) => amountFor(li, currency) == null).length;
 
-  // The invoice (before VAT) should equal what is left on the SE.
-  const seCurrency = (dialogStep === 2 && previews[0]?.currency) || currency;
-  const seBilling = useSeBilling(dialogOpen ? serviceEntryNumber : "", seCurrency);
-  const se = seBilling.data?.found ? seBilling.data : null;
-  const previewSubTotal = previews.filter((p) => p.currency === seCurrency).reduce((a, p) => a + p.subTotal, 0);
-  const seLeft = se?.left ?? null;
-  const seMismatch = !!se && seLeft != null && previews.length > 0 && Math.abs(previewSubTotal - seLeft) >= 0.01;
-  const seSym = currencySymbol(seCurrency);
+  // The invoices (before VAT) should equal what is left on the SE, in each currency.
+  const seNo = dialogOpen ? serviceEntryNumber : "";
+  const seUsd = useSeBilling(seNo, "USD");
+  const seNgn = useSeBilling(seNo, "NGN");
+  const seFound = !!(seUsd.data?.found || seNgn.data?.found);
+  const seNumberShown = seUsd.data?.seNumber || seNgn.data?.seNumber || serviceEntryNumber.trim().toUpperCase();
+  const seChecks = (["USD", "NGN"] as const)
+    .map((c) => {
+      const b = (c === "USD" ? seUsd : seNgn).data;
+      const inPreview = previews.filter((p) => p.currency === c);
+      const invoiced = inPreview.reduce((a, p) => a + p.subTotal, 0);
+      return { c, left: b?.found ? b.left ?? null : null, amount: b?.found ? b.amount ?? null : null, invoiced: b?.invoiced ?? 0, has: inPreview.length > 0, previewed: invoiced };
+    });
+  const seRelevant = seChecks.filter((x) => x.has && x.left != null);
+  const seMismatch = seRelevant.some((x) => Math.abs(x.previewed - (x.left as number)) >= 0.01);
+  const symOf = (c: string) => currencySymbol(c as Currency);
   const fmt2 = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const banksForCurrency = bankAccounts.filter((b) => b.currency === currency);
 
@@ -861,7 +869,9 @@ export default function WccDetail() {
                   <Field label="Client" hint={wccClient?.name}>{wccClient?.code || "—"}</Field>
                   <Field label="Type">{typeLabel}</Field>
                   <Field label="PO number" mono>{wcc.poNumber || "—"}</Field>
-                  <Field label="Service entry #" mono>{wcc.serviceEntryNumber || "—"}</Field>
+                  <Field label="Service entry #" mono>
+                    {wcc.serviceEntryNumber || ((wcc as any).serviceEntryNumbers as string[] | undefined)?.join(", ") || "—"}
+                  </Field>
                   <Field label="Well name">{wcc.wellName || "—"}</Field>
                   <Field label="Network / Act. / Act. El.">{wcc.networkAct || "—"}</Field>
                   <Field label="Vendor number" mono>{wcc.vendorNumber || "—"}</Field>
@@ -1052,12 +1062,13 @@ export default function WccDetail() {
               <div>
                 <Label>Service Entry{isLocationInvoice ? "" : " (optional)"}</Label>
                 <Input value={serviceEntryNumber} onChange={(e) => setServiceEntryNumber(e.target.value)} />
-                {serviceEntryNumber.trim().length >= 3 && seBilling.data && (
+                {serviceEntryNumber.trim().length >= 3 && (seUsd.data || seNgn.data) && (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {se
-                      ? se.amount == null
-                        ? `SE found, but it has no ${seCurrency} value yet.`
-                        : `SE value ${seSym}${fmt2(se.amount)} before VAT · invoiced ${seSym}${fmt2(se.invoiced ?? 0)} · left ${seSym}${fmt2(seLeft ?? 0)}`
+                    {seFound
+                      ? seChecks
+                          .filter((x) => x.amount != null)
+                          .map((x) => `${x.c}: ${symOf(x.c)}${fmt2(x.amount!)} · invoiced ${symOf(x.c)}${fmt2(x.invoiced)} · left ${symOf(x.c)}${fmt2(x.left ?? 0)}`)
+                          .join("  |  ") || "SE found, but it has no amounts typed yet."
                       : "This SE is not in the app yet, so its value can't be checked."}
                   </p>
                 )}
@@ -1285,18 +1296,19 @@ export default function WccDetail() {
             </div>
           )}
 
-          {dialogStep === 2 && se && seLeft != null && previews.length > 0 && (
+          {dialogStep === 2 && seRelevant.length > 0 && (
             <div
-              className={`rounded-md border p-3 text-sm ${seMismatch ? "border-amber-300 bg-amber-50 text-amber-900" : "border-green-200 bg-green-50 text-green-800"}`}
+              className={`space-y-1 rounded-md border p-3 text-sm ${seMismatch ? "border-amber-300 bg-amber-50 text-amber-900" : "border-green-200 bg-green-50 text-green-800"}`}
             >
-              {seMismatch ? (
-                <>
-                  These invoices come to <b>{seSym}{fmt2(previewSubTotal)}</b> before VAT, but SE {se.seNumber} has{" "}
-                  <b>{seSym}{fmt2(seLeft)}</b> left to invoice. The invoice should match the SE: go back and change the
-                  quantities, or check the SE value.
-                </>
-              ) : (
-                <>Matches SE {se.seNumber}: {seSym}{fmt2(seLeft)} before VAT.</>
+              {seRelevant.map((x) =>
+                Math.abs(x.previewed - (x.left as number)) >= 0.01 ? (
+                  <p key={x.c}>
+                    {x.c}: these invoices come to <b>{symOf(x.c)}{fmt2(x.previewed)}</b> before VAT, but SE {seNumberShown} has{" "}
+                    <b>{symOf(x.c)}{fmt2(x.left as number)}</b> left. Go back and change the quantities, or check the SE.
+                  </p>
+                ) : (
+                  <p key={x.c}>{x.c}: matches SE {seNumberShown} ({symOf(x.c)}{fmt2(x.left as number)} before VAT).</p>
+                ),
               )}
             </div>
           )}
@@ -1326,7 +1338,10 @@ export default function WccDetail() {
                     if (seMismatch) {
                       const go = await confirmDialog({
                         title: "Invoice does not match the SE",
-                        description: `The invoices come to ${seSym}${fmt2(previewSubTotal)} before VAT; SE ${se?.seNumber} has ${seSym}${fmt2(seLeft ?? 0)} left. Create anyway?`,
+                        description: `${seRelevant
+                          .filter((x) => Math.abs(x.previewed - (x.left as number)) >= 0.01)
+                          .map((x) => `${x.c}: invoices ${symOf(x.c)}${fmt2(x.previewed)}, SE left ${symOf(x.c)}${fmt2(x.left as number)}`)
+                          .join("; ")}. Create anyway?`,
                         confirmText: "Create anyway",
                       });
                       if (!go) return;

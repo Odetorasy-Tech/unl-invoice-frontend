@@ -49,7 +49,7 @@ export type ClientEmailSettings = {
   statementToEmails?: string[];
   statementCcEmails?: string[];
 };
-export type EmailDocumentType = "INVOICE" | "PROFORMA" | "LOCATION_INVOICE" | "WCC" | "REMINDER" | "STATEMENT";
+export type EmailDocumentType = "INVOICE" | "PROFORMA" | "LOCATION_INVOICE" | "WCC" | "REMINDER" | "STATEMENT" | "PAYMENT_ADVICE";
 export type EmailTemplate = {
   id: number;
   clientId: number | null;

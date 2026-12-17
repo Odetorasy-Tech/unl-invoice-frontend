@@ -40,6 +40,7 @@ const DOC_TYPES: { value: EmailDocumentType; label: string }[] = [
   { value: "WCC", label: "WCC" },
   { value: "REMINDER", label: "Overdue reminder (to clients)" },
   { value: "STATEMENT", label: "Statement of account / ageing" },
+  { value: "PAYMENT_ADVICE", label: "Request for payment advice" },
 ];
 
 function OutlookConnection() {

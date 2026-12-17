@@ -397,8 +397,9 @@ function Templates() {
         <h3 className="font-semibold">Email templates</h3>
         <p className="text-sm text-muted-foreground">
           Write the subject and message once; values in curly braces are filled in when you send.
-          A client without its own template uses the default. WCC and location invoice templates can also be
-          set per location.
+          Every client needs its own saved template before any email goes to them. The default is only a starting
+          point: pick the client, check the wording, save. WCC and location invoice templates can also be set per
+          location.
         </p>
       </div>
 
@@ -462,13 +463,18 @@ function Templates() {
               <Badge variant="secondary">This location has its own template</Badge>
             ) : (
               <Badge variant="outline">
-                Using the {clientOwn ? "client's" : "default"} template — saving creates this location's own copy
+                {clientOwn
+                  ? "Using the client's template — saving creates this location's own copy"
+                  : "Nothing saved yet for this client — emails can't be sent until you save one"}
               </Badge>
             )
           ) : own ? (
             <Badge variant="secondary">This client has its own template</Badge>
           ) : (
-            <Badge variant="outline">Using the default — saving creates this client's own copy</Badge>
+            <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">
+              Not saved for this client yet — no email of this kind goes to them until you check the wording and save.
+              The text below is the default, as a starting point.
+            </Badge>
           )}
         </p>
       )}

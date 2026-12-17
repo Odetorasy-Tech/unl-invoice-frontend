@@ -7,6 +7,7 @@ import { ArrowLeft, Download, Loader2, FileText, ImageIcon, Pencil, Receipt, Tra
 import { SendEmailDialog } from "@/components/send-email-dialog";
 import { EmailHistory } from "@/components/email-history";
 import { ConfirmDelete } from "@/components/list/ConfirmDelete";
+import { errorDialog } from "@/components/feedback";
 import {
   AmountHero, DetailBody, DetailCard, DetailHeader, Field, FieldGrid, TextBlock, ToneBadge, TotalsRows,
   deleteBtnClass, prettyDate,
@@ -45,6 +46,7 @@ import { generateWccPdfBlob } from "@/lib/generateWCCPdf";
 
 import { InvoiceProgressDialog, useProgressModal } from "@/components/InvoiceProgressDialog";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
+import { NOT_ALLOWED_MESSAGE, UPLOAD_ACCEPT, splitAllowed } from "@/lib/allowed-files";
 import {
   allocateInvoiceNumbers, buildInvoicePrefix, calcTotals, currencySymbol, fmtMoney, periodFromDate, toNum,
 } from "@/lib/invoice-utils";
@@ -198,6 +200,7 @@ export default function WccDetail() {
     }
   };
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const invoiceFilesRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setDocOrder([...(wcc?.documents ?? [])].sort((a, b) => a.sortOrder - b.sortOrder));
@@ -731,6 +734,55 @@ export default function WccDetail() {
   }
 
   const sym = currencySymbol(currency);
+  // Documents for the new invoice(s): shown on the details step and again on the preview,
+  // so files can be added after checking the preview without going back.
+  const docsBlock = (
+    <>
+      {/* Extra documents */}
+      <div>
+        <Label>Upload documents</Label>
+        {/* hidden input opened by the button: the dialog auto-focuses its first field on open,
+            and a focused file input could refuse to open the file picker until it was re-drawn */}
+        <input
+          ref={invoiceFilesRef}
+          type="file"
+          multiple
+          accept={UPLOAD_ACCEPT}
+          className="hidden"
+          onChange={(e) => {
+            const picked = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            const { ok, rejected } = splitAllowed(picked);
+            if (rejected.length) errorDialog({ title: "Some files were not added", message: `${NOT_ALLOWED_MESSAGE}\n\nNot added: ${rejected.join(", ")}` });
+            if (ok.length) setFiles((prev) => [...prev, ...ok]);
+          }}
+        />
+        <Button type="button" variant="outline" size="sm" className="mt-1 gap-2" onClick={() => invoiceFilesRef.current?.click()}>
+          <Upload className="h-4 w-4" /> Choose files
+        </Button>
+        {files.length > 0 && (
+          <ul className="mt-2 space-y-1">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${i}`} className="flex items-center justify-between rounded-md border px-2 py-1 text-xs">
+                <span className="truncate">{f.name}</span>
+                <button type="button" onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))} className="p-0.5 text-destructive hover:text-destructive/80">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-1 text-xs text-muted-foreground">PDF, pictures or Word files. Each file is attached to every invoice created.</p>
+      </div>
+
+      {(wcc.documents?.length ?? 0) > 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={attachWccDocs} onCheckedChange={(c) => setAttachWccDocs(c === true)} />
+          Attach the WCC's {wcc.documents!.length} document(s) to the new invoice(s)
+        </label>
+      )}
+    </>
+  );
   const wccClient = clients.find((c) => c.id === wcc.clientId);
   const convertedCount = lineItems.filter((l) => !!l.convertedToPo).length;
   const typeLabel = wcc.wccType === "RIG_RATE" ? "Rig rate" : wcc.wccType === "CATERING" ? "Catering" : wcc.wccType === "NORMAL" ? "Normal" : wcc.wccType;
@@ -966,7 +1018,7 @@ export default function WccDetail() {
 
       {/* Invoice creation dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{isLocationInvoice ? "Create Location Invoice from WCC" : "Create Invoice from WCC"}</DialogTitle>
             <DialogDescription>
@@ -978,6 +1030,8 @@ export default function WccDetail() {
 
           {dialogStep === 1 && (
           <div className="space-y-4 py-2">
+            {/* documents first: upload, then fill in, then preview */}
+            <div className="space-y-3 rounded-lg border border-dashed bg-muted/20 p-3">{docsBlock}</div>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label>PO Number</Label>
@@ -1144,41 +1198,6 @@ export default function WccDetail() {
                 )}
               </div>
             )}
-
-            {/* Extra documents */}
-            <div>
-              <Label>Upload documents</Label>
-              <Input
-                type="file"
-                multiple
-                accept=".pdf,image/jpeg,image/png"
-                onChange={(e) => {
-                  if (e.target.files) setFiles((prev) => [...prev, ...Array.from(e.target.files!)]);
-                  e.target.value = "";
-                }}
-                className="mt-1 cursor-pointer text-sm text-muted-foreground file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-muted file:px-4 file:py-1 file:text-muted-foreground hover:file:bg-muted/80"
-              />
-              {files.length > 0 && (
-                <ul className="mt-2 space-y-1">
-                  {files.map((f, i) => (
-                    <li key={`${f.name}-${i}`} className="flex items-center justify-between rounded-md border px-2 py-1 text-xs">
-                      <span className="truncate">{f.name}</span>
-                      <button type="button" onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))} className="p-0.5 text-destructive hover:text-destructive/80">
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <p className="mt-1 text-xs text-muted-foreground">PDF, JPG or PNG. Each file is attached to every invoice created.</p>
-            </div>
-
-            {(wcc.documents?.length ?? 0) > 0 && (
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={attachWccDocs} onCheckedChange={(c) => setAttachWccDocs(c === true)} />
-                Attach the WCC's {wcc.documents!.length} document(s) to the new invoice(s)
-              </label>
-            )}
           </div>
           )}
 
@@ -1236,13 +1255,12 @@ export default function WccDetail() {
               {!isLocationInvoice && (
                 <p className="text-xs text-muted-foreground">Markup invoices include VAT; reimbursable invoices do not.</p>
               )}
-              {(files.length > 0 || attachWccDocs) && (
-                <p className="text-xs text-muted-foreground">
-                  {files.length > 0 ? `${files.length} uploaded file(s)` : ""}
-                  {files.length > 0 && attachWccDocs ? " and " : ""}
-                  {attachWccDocs ? "the WCC's documents" : ""} will be attached to each invoice.
+              <div className="space-y-3 border-t pt-3">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {files.length + (attachWccDocs ? wcc.documents?.length ?? 0 : 0)} document(s) will be attached. You can still add more here.
                 </p>
-              )}
+                {docsBlock}
+              </div>
             </div>
           )}
 

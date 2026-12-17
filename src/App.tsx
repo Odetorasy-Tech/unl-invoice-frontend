@@ -22,6 +22,7 @@ import ApprovalsPage from "./pages/approvals";
 import ServiceEntriesPage from "./pages/service-entries";
 import ProformasList from "./pages/proformas-list";
 import TrackerPage from "./pages/tracker";
+import ReceivePaymentPage from "./pages/receive-payment";
 import UserSettingsPage from "./pages/UserSettings";
 import LocationInvoiceCreatePage from "./pages/location-invoices-create";
 import LocationInvoiceEditPage from "./pages/location-invoices-edit";
@@ -141,6 +142,7 @@ function Router() {
               <Route path="/service-entries" component={ServiceEntriesPage} />
               <Route path="/proformas" component={ProformasList} />
               <Route path="/tracker" component={TrackerPage} />
+              <Route path="/receive-payment" component={ReceivePaymentPage} />
               <Route path="/approvals/:id" component={ApprovalsPage} />
               <Route path="/settings" component={SettingsPage} />
               <Route path="/settings/:section" component={SettingsPage} />

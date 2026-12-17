@@ -1,0 +1,204 @@
+// Receive payments: open invoices with suggested deductions, receipts and knock-off.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { customFetch } from "./custom-fetch";
+
+export type PayDocType = "INVOICE" | "LOCATION_INVOICE" | "DEBIT_NOTE";
+
+export type PaymentSettings = {
+  clientId: number;
+  deductsVat: boolean;
+  whtPercent: number;
+  ncdApplies: boolean;
+  ncdPercent: number;
+  deductionBase: "MARKUP_ELSE_NET" | "NET";
+  whtOn: WhtOn;
+};
+
+/** what WHT is taken on */
+export type WhtOn = "MARKUP" | "REIM" | "BOTH";
+
+export type OpenItem = {
+  type: PayDocType;
+  id: number;
+  number: string;
+  currency: string;
+  date: string | null;
+  description: string;
+  amountDue: number;
+  paidSoFar: number;
+  outstanding: number;
+  vat: number;
+  base: number;
+  baseIsMarkup: boolean;
+  markupPart: number;
+  reimPart: number;
+  noDeductions: boolean;
+  deductVat: boolean;
+  whtPercent: number;
+  whtOn: WhtOn;
+  ncdPercent: number;
+  sentDate: string | null;
+};
+
+export type Receipt = {
+  id: number;
+  clientId: number;
+  clientCode: string;
+  clientName: string;
+  currency: string;
+  amount: number;
+  receivedDate: string;
+  bankReference: string;
+  paymentAdviceNumber: string;
+  status: "AWAITING_ADVICE" | "ALLOCATED";
+  items: { type: PayDocType; id: number }[];
+  notes: string;
+  adviceRequestedAt: string | null;
+  createdAt: string;
+};
+
+export type KnockOffItem = {
+  type: PayDocType;
+  id: number;
+  deductVat: boolean;
+  whtPercent: number;
+  whtOn: WhtOn;
+  ncdPercent: number;
+  net?: number | null;
+};
+
+const RECEIPTS = ["receipts"];
+
+export function useOpenItems(clientId: number | null, currency: string) {
+  return useQuery({
+    queryKey: ["open-items", clientId, currency],
+    enabled: !!clientId,
+    queryFn: () =>
+      customFetch<{ settings: PaymentSettings; items: OpenItem[] }>(
+        `/api/payments/open-items?clientId=${clientId}&currency=${currency}`,
+      ),
+  });
+}
+
+export function useSavePaymentSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (s: PaymentSettings) =>
+      customFetch<PaymentSettings>(`/api/payments/settings/${s.clientId}`, { method: "PUT", body: JSON.stringify(s) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["open-items"] }),
+  });
+}
+
+export function useReceipts(status?: string) {
+  return useQuery({
+    queryKey: [...RECEIPTS, status ?? "all"],
+    queryFn: () => customFetch<Receipt[]>(`/api/payments/receipts${status ? `?status=${status}` : ""}`),
+  });
+}
+
+export type NewReceipt = {
+  clientId: number;
+  currency: string;
+  amount: number;
+  receivedDate: string;
+  bankReference?: string;
+  notes?: string;
+  items?: KnockOffItem[];
+  knockOff?: boolean;
+  mode?: "SETTLE" | "ACTUAL";
+  paymentAdviceNumber?: string;
+  requestAdvice?: boolean;
+};
+
+export function useCreateReceipt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (r: NewReceipt) =>
+      customFetch<{ receipt: Receipt; result: { paid: number; partPaid: number } | null; adviceSentTo: string[] | null; adviceError?: string }>(
+        "/api/payments/receipts",
+        { method: "POST", body: JSON.stringify(r) },
+      ),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useKnockOffReceipt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: number; items: KnockOffItem[]; mode: "SETTLE" | "ACTUAL"; paymentAdviceNumber?: string }) =>
+      customFetch<{ receipt: Receipt; result: { paid: number; partPaid: number } }>(
+        `/api/payments/receipts/${v.id}/knock-off`,
+        { method: "POST", body: JSON.stringify(v) },
+      ),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useUndoReceipt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => customFetch<Receipt>(`/api/payments/receipts/${id}/undo`, { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+export function useDeleteReceipt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => customFetch<void>(`/api/payments/receipts/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: RECEIPTS }),
+  });
+}
+
+export function useRequestAdvice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      customFetch<{ sentTo: string[] }>(`/api/payments/receipts/${id}/advice`, { method: "POST", body: "{}" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: RECEIPTS }),
+  });
+}
+
+// ---------------------------------------------------------------- maths (same as the server)
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export type RowChoice = { deductVat: boolean; whtPercent: number; whtOn: WhtOn; ncdPercent: number; net?: number | null };
+
+export function whtBase(item: OpenItem, on: WhtOn) {
+  return on === "MARKUP" ? item.markupPart : on === "REIM" ? item.reimPart : item.markupPart + item.reimPart;
+}
+
+export function rowDeductions(item: OpenItem, c: RowChoice) {
+  if (item.noDeductions) return { vat: 0, wht: 0, ncd: 0, net: r2(item.outstanding) };
+  const vat = c.deductVat ? r2(item.vat) : 0;
+  const wht = r2((whtBase(item, c.whtOn) * (c.whtPercent || 0)) / 100);
+  const ncd = r2((item.base * (c.ncdPercent || 0)) / 100);
+  return { vat, wht, ncd, net: r2(item.outstanding - vat - wht - ncd) };
+}
+
+/** Invoices whose net payable adds up to the amount (exact within 1.00), oldest first if no exact match. */
+export function pickForAmount(items: { key: string; net: number }[], amount: number): string[] {
+  const target = r2(amount);
+  if (items.length && items.length <= 18) {
+    let best: string[] | null = null;
+    const n = items.length;
+    for (let mask = 1; mask < 1 << n; mask++) {
+      let sum = 0;
+      for (let i = 0; i < n; i++) if (mask & (1 << i)) sum += items[i].net;
+      if (Math.abs(r2(sum) - target) <= 1) {
+        const pick = items.filter((_, i) => mask & (1 << i)).map((x) => x.key);
+        if (!best || pick.length < best.length) best = pick;
+      }
+    }
+    if (best) return best;
+  }
+  const out: string[] = [];
+  let sum = 0;
+  for (const it of items) {
+    if (sum + it.net > target + 1) continue;
+    out.push(it.key);
+    sum += it.net;
+  }
+  return out;
+}

@@ -13,3 +13,4 @@ export * from "./email";
 export * from "./sap";
 export * from "./admin";
 export * from "./service-entries";
+export * from "./payments";

@@ -25,6 +25,7 @@ import {
   Link2,
   FileQuestion,
   Sheet as SheetIcon,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -57,6 +58,7 @@ const MAIN_MENU: NavItem[] = [
   { href: "/debit-notes", label: "Debit Notes", icon: ReceiptText },
   { href: "/tracking", label: "Tracking", icon: Activity },
   { href: "/postings", label: "Postings & Payments", icon: Landmark },
+  { href: "/receive-payment", label: "Receive Payment", icon: Wallet },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/reports", label: "Reports", icon: TrendingUp },
   { href: "/wcc", label: "WCC", icon: ClipboardCheck },

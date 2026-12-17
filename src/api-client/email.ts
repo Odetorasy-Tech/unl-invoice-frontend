@@ -53,6 +53,7 @@ export type EmailDocumentType = "INVOICE" | "PROFORMA" | "LOCATION_INVOICE" | "W
 export type EmailTemplate = {
   id: number;
   clientId: number | null;
+  locationId?: number | null;
   documentType: EmailDocumentType;
   subject: string;
   body: string;
@@ -164,7 +165,7 @@ export function useEmailPlaceholders() {
 export function useSaveEmailTemplate() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (t: { id?: number; clientId: number | null; documentType: EmailDocumentType; subject: string; body: string }) =>
+    mutationFn: (t: { id?: number; clientId: number | null; locationId?: number | null; documentType: EmailDocumentType; subject: string; body: string }) =>
       t.id
         ? customFetch<EmailTemplate>(`/api/email/templates/${t.id}`, { method: "PUT", body: JSON.stringify(t) })
         : customFetch<EmailTemplate>("/api/email/templates", { method: "POST", body: JSON.stringify(t) }),

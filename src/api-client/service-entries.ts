@@ -318,3 +318,27 @@ export function useTrackerSchedule(clientIds: number[]) {
 export function trackerScheduleUrl(clientIds: number[]) {
   return apiUrl(`/api/tracker/schedule/download?clientIds=${clientIds.join(",")}`);
 }
+
+
+export type SeBilling = {
+  found: boolean;
+  seNumber?: string;
+  currency?: string;
+  amount?: number | null;
+  invoiced?: number;
+  left?: number | null;
+};
+
+/** What is left to invoice on an SE in one currency, before VAT. */
+export function useSeBilling(seNumber: string, currency: string) {
+  const n = seNumber.trim();
+  return useQuery({
+    queryKey: ["se-billing", n.toUpperCase(), currency],
+    enabled: n.length >= 3 && !!currency,
+    staleTime: 30_000,
+    queryFn: () =>
+      customFetch<SeBilling>(
+        `/api/service-entries/billing?seNumber=${encodeURIComponent(n)}&currency=${encodeURIComponent(currency)}`,
+      ),
+  });
+}

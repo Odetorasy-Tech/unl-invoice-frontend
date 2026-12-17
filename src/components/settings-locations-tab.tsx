@@ -919,13 +919,21 @@ function LocationWccDefaults({ location }: { location: Location }) {
   const queryClient = useQueryClient();
   const [wccWellName, setWccWellName] = useState(location.wccWellName || "");
   const [wccNetworkAct, setWccNetworkAct] = useState(location.wccNetworkAct || "");
+  const loc = location as Location & { wccToEmails?: string[] | null; wccCcEmails?: string[] | null };
+  const [toEmails, setToEmails] = useState((loc.wccToEmails ?? []).join(", "));
+  const [ccEmails, setCcEmails] = useState((loc.wccCcEmails ?? []).join(", "));
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
     setWccWellName(location.wccWellName || "");
     setWccNetworkAct(location.wccNetworkAct || "");
+    setToEmails((loc.wccToEmails ?? []).join(", "));
+    setCcEmails((loc.wccCcEmails ?? []).join(", "));
     setDirty(false);
-  }, [location.id, location.wccWellName, location.wccNetworkAct]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.id, location.wccWellName, location.wccNetworkAct, (loc.wccToEmails ?? []).join(), (loc.wccCcEmails ?? []).join()]);
+
+  const splitEmails = (v: string) => v.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
 
   const handleSave = async () => {
     try {
@@ -938,7 +946,9 @@ function LocationWccDefaults({ location }: { location: Location }) {
           active: location.active,
           wccWellName: wccWellName.trim() || null,
           wccNetworkAct: wccNetworkAct.trim() || null,
-        },
+          wccToEmails: splitEmails(toEmails),
+          wccCcEmails: splitEmails(ccEmails),
+        } as any,
       });
       queryClient.invalidateQueries({ queryKey: getGetLocationQueryKey(location.id) });
       toast({ title: "WCC defaults updated" });
@@ -974,9 +984,33 @@ function LocationWccDefaults({ location }: { location: Location }) {
             }}
           />
         </div>
+        <div className="space-y-2">
+          <Label htmlFor="location-detail-wcc-to">Send WCCs to (To)</Label>
+          <Input
+            id="location-detail-wcc-to"
+            placeholder="name@client.com, other@client.com"
+            value={toEmails}
+            onChange={(e) => {
+              setToEmails(e.target.value);
+              setDirty(true);
+            }}
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="location-detail-wcc-cc">CC</Label>
+          <Input
+            id="location-detail-wcc-cc"
+            placeholder="optional"
+            value={ccEmails}
+            onChange={(e) => {
+              setCcEmails(e.target.value);
+              setDirty(true);
+            }}
+          />
+        </div>
         <div className="col-span-2 flex items-center justify-between">
           <p className="text-xs text-muted-foreground">
-            Prefilled on every new WCC at this location — still editable per WCC.
+            Prefilled on every new WCC at this location — still editable per WCC. Emails: blank To uses the client's usual recipients.
           </p>
           <Button size="sm" variant="outline" onClick={handleSave} disabled={!dirty || updateLocation.isPending}>
             {updateLocation.isPending ? "Saving..." : "Save"}

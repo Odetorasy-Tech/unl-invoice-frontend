@@ -450,6 +450,7 @@ const user = data?.user ?? null;
       const newWcc = await createMutation.mutateAsync({
         data: {
           ...values,
+          ...((isRigRate || isCatering) && selectedLocationId ? { locationId: selectedLocationId } : {}),
           lineItems: stripInternalFields(values.lineItems),
           totalUsd: totalUsd === "" ? null : totalUsd,
           totalNgn: totalNgn === "" ? null : totalNgn,

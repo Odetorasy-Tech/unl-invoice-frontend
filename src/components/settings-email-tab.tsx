@@ -12,6 +12,7 @@ import {
   type EmailProvider,
   useEmailTemplates,
   useListClients,
+  useListLocations,
   useSaveEmailTemplate,
   useUpdateEmailSettings,
   type EmailDocumentType,
@@ -304,14 +305,34 @@ function Templates() {
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const clientId = scope === "default" ? null : Number(scope);
-  const own = useMemo(
-    () => templates.find((t) => t.documentType === docType && t.clientId === clientId),
+  // WCC and location invoice templates can also be set per location of the client
+  const [locScope, setLocScope] = useState<string>("all"); // "all" or a location id
+  const perLocation = clientId !== null && (docType === "WCC" || docType === "LOCATION_INVOICE");
+  const { data: locationsData } = useListLocations(
+    { clientId: clientId ?? undefined },
+    { query: { queryKey: ["locations", clientId], enabled: perLocation } },
+  );
+  const locations = Array.isArray(locationsData) ? locationsData : [];
+  const locationId = perLocation && locScope !== "all" ? Number(locScope) : null;
+  useEffect(() => setLocScope("all"), [clientId, docType]);
+
+  const clientOwn = useMemo(
+    () => templates.find((t) => t.documentType === docType && t.clientId === clientId && !t.locationId),
     [templates, docType, clientId],
   );
-  const fallback = useMemo(
+  const own = useMemo(
+    () =>
+      locationId
+        ? templates.find((t) => t.documentType === docType && t.locationId === locationId)
+        : clientOwn,
+    [templates, docType, locationId, clientOwn],
+  );
+  const defaultTpl = useMemo(
     () => templates.find((t) => t.documentType === docType && t.clientId === null),
     [templates, docType],
   );
+  // a location without its own template uses the client's, then the default
+  const fallback = locationId ? clientOwn ?? defaultTpl : defaultTpl;
 
   // Load the client's own template, or start from the default one.
   useEffect(() => {
@@ -345,7 +366,7 @@ function Templates() {
       return;
     }
     try {
-      const saved = await save.mutateAsync({ id: own?.id, clientId, documentType: docType, subject, body });
+      const saved = await save.mutateAsync({ id: own?.id, clientId, locationId, documentType: docType, subject, body });
       toast({
         title: "Template saved",
         description: saved.unknownPlaceholders.length
@@ -361,7 +382,7 @@ function Templates() {
     if (!own || own.clientId === null) return;
     try {
       await remove.mutateAsync(own.id);
-      toast({ title: "Now using the default template for this client" });
+      toast({ title: locationId ? "This location now uses the client's template" : "Now using the default template for this client" });
     } catch (err) {
       toast({ title: "Not removed", description: apiErrorMessage(err), variant: "destructive" });
     }
@@ -375,7 +396,8 @@ function Templates() {
         <h3 className="font-semibold">Email templates</h3>
         <p className="text-sm text-muted-foreground">
           Write the subject and message once; values in curly braces are filled in when you send.
-          A client without its own template uses the default.
+          A client without its own template uses the default. WCC and location invoice templates can also be
+          set per location.
         </p>
       </div>
 
@@ -413,9 +435,36 @@ function Templates() {
         </div>
       </div>
 
+      {perLocation && (
+        <div className="space-y-1 sm:w-1/2">
+          <Label className="text-xs">Location</Label>
+          <Select value={locScope} onValueChange={setLocScope}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All locations of this client</SelectItem>
+              {locations.map((l) => (
+                <SelectItem key={l.id} value={String(l.id)}>
+                  {l.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
       {clientId !== null && (
         <p className="text-xs">
-          {own ? (
+          {locationId ? (
+            own ? (
+              <Badge variant="secondary">This location has its own template</Badge>
+            ) : (
+              <Badge variant="outline">
+                Using the {clientOwn ? "client's" : "default"} template — saving creates this location's own copy
+              </Badge>
+            )
+          ) : own ? (
             <Badge variant="secondary">This client has its own template</Badge>
           ) : (
             <Badge variant="outline">Using the default — saving creates this client's own copy</Badge>
@@ -455,7 +504,7 @@ function Templates() {
         </Button>
         {own && own.clientId !== null && (
           <Button variant="outline" onClick={handleReset} disabled={remove.isPending}>
-            Use default instead
+            {locationId ? "Use the client's template instead" : "Use default instead"}
           </Button>
         )}
       </div>

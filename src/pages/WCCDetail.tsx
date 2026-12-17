@@ -7,7 +7,7 @@ import { ArrowLeft, Download, Loader2, FileText, ImageIcon, Pencil, Receipt, Tra
 import { SendEmailDialog } from "@/components/send-email-dialog";
 import { EmailHistory } from "@/components/email-history";
 import { ConfirmDelete } from "@/components/list/ConfirmDelete";
-import { errorDialog } from "@/components/feedback";
+import { confirmDialog, errorDialog } from "@/components/feedback";
 import {
   AmountHero, DetailBody, DetailCard, DetailHeader, Field, FieldGrid, TextBlock, ToneBadge, TotalsRows,
   deleteBtnClass, prettyDate,
@@ -40,6 +40,7 @@ import {
   useCreateLocationInvoice, useAddLocationInvoiceDocument, useListLocations, useGetLocation, getLocationInvoice,
   apiUrl, customFetch,
   getListWccDocumentsQueryKey, getListInvoicesQueryKey, useListLocationInvoices,
+  useSeBilling,
 } from "@/api-client";
 import type { InvoiceInput, LocationInvoicePreview, WccLineItem, WccDocument } from "@/api-client";
 import { generateWccPdfBlob } from "@/lib/generateWCCPdf";
@@ -239,6 +240,16 @@ export default function WccDetail() {
   }, [selectedLines, wcc?.wccType, currency, invoiceQtys, isLocationInvoice]);
 
   const linesMissingAmount = selectedLines.filter((li) => amountFor(li, currency) == null).length;
+
+  // The invoice (before VAT) should equal what is left on the SE.
+  const seCurrency = (dialogStep === 2 && previews[0]?.currency) || currency;
+  const seBilling = useSeBilling(dialogOpen ? serviceEntryNumber : "", seCurrency);
+  const se = seBilling.data?.found ? seBilling.data : null;
+  const previewSubTotal = previews.filter((p) => p.currency === seCurrency).reduce((a, p) => a + p.subTotal, 0);
+  const seLeft = se?.left ?? null;
+  const seMismatch = !!se && seLeft != null && previews.length > 0 && Math.abs(previewSubTotal - seLeft) >= 0.01;
+  const seSym = currencySymbol(seCurrency);
+  const fmt2 = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const banksForCurrency = bankAccounts.filter((b) => b.currency === currency);
 
   useEffect(() => {
@@ -698,9 +709,10 @@ export default function WccDetail() {
 
   const closeProgress = () => {
     progress.close();
-    const basePath = createdType === "LOCATION" ? "invoices" : "/invoices";
-    if (createdIds.length === 1) setLocation(`${basePath}/${createdIds[0]}`);
-    else if (createdIds.length > 1) setLocation(basePath);
+    // location invoices open on their own page; several at once -> the invoices list
+    const detailPath = createdType === "LOCATION" ? "/location-invoices" : "/invoices";
+    if (createdIds.length === 1) setLocation(`${detailPath}/${createdIds[0]}`);
+    else if (createdIds.length > 1) setLocation("/invoices");
   };
 
   const dl = useDownloadProgress("Rendering WCC");
@@ -1040,6 +1052,15 @@ export default function WccDetail() {
               <div>
                 <Label>Service Entry{isLocationInvoice ? "" : " (optional)"}</Label>
                 <Input value={serviceEntryNumber} onChange={(e) => setServiceEntryNumber(e.target.value)} />
+                {serviceEntryNumber.trim().length >= 3 && seBilling.data && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {se
+                      ? se.amount == null
+                        ? `SE found, but it has no ${seCurrency} value yet.`
+                        : `SE value ${seSym}${fmt2(se.amount)} before VAT · invoiced ${seSym}${fmt2(se.invoiced ?? 0)} · left ${seSym}${fmt2(seLeft ?? 0)}`
+                      : "This SE is not in the app yet, so its value can't be checked."}
+                  </p>
+                )}
               </div>
               <div className="col-span-2 grid grid-cols-2 gap-4">
                 <div>
@@ -1264,6 +1285,22 @@ export default function WccDetail() {
             </div>
           )}
 
+          {dialogStep === 2 && se && seLeft != null && previews.length > 0 && (
+            <div
+              className={`rounded-md border p-3 text-sm ${seMismatch ? "border-amber-300 bg-amber-50 text-amber-900" : "border-green-200 bg-green-50 text-green-800"}`}
+            >
+              {seMismatch ? (
+                <>
+                  These invoices come to <b>{seSym}{fmt2(previewSubTotal)}</b> before VAT, but SE {se.seNumber} has{" "}
+                  <b>{seSym}{fmt2(seLeft)}</b> left to invoice. The invoice should match the SE: go back and change the
+                  quantities, or check the SE value.
+                </>
+              ) : (
+                <>Matches SE {se.seNumber}: {seSym}{fmt2(seLeft)} before VAT.</>
+              )}
+            </div>
+          )}
+
           {previewWarnings.length > 0 && (
             <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
               <ul className="list-disc space-y-1 pl-4">
@@ -1284,7 +1321,19 @@ export default function WccDetail() {
             ) : (
               <>
                 <Button variant="outline" onClick={() => { setDialogStep(1); setPreviews([]); }}>Back</Button>
-                <Button onClick={handleCreateInvoices}>Confirm & Create {previews.length} invoice{previews.length === 1 ? "" : "s"}</Button>
+                <Button
+                  onClick={async () => {
+                    if (seMismatch) {
+                      const go = await confirmDialog({
+                        title: "Invoice does not match the SE",
+                        description: `The invoices come to ${seSym}${fmt2(previewSubTotal)} before VAT; SE ${se?.seNumber} has ${seSym}${fmt2(seLeft ?? 0)} left. Create anyway?`,
+                        confirmText: "Create anyway",
+                      });
+                      if (!go) return;
+                    }
+                    void handleCreateInvoices();
+                  }}
+                >Confirm & Create {previews.length} invoice{previews.length === 1 ? "" : "s"}</Button>
               </>
             )}
           </DialogFooter>

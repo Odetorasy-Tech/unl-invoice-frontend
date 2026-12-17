@@ -131,6 +131,7 @@ function Router() {
               <Route path="/invoices/new" component={InvoiceCreatePage} />
               <Route path="/reimbursable/new" component={ReimbursableForm} />
               <Route path="/invoices/:id/edit" component={InvoiceEditPage} />
+              <Route path="/invoices/:id/copy" component={InvoiceEditPage} />
               <Route path="/invoices/:id" component={InvoiceDetail} />
               <Route path="/invoices" component={Invoices} />
               <Route path="/tracking" component={TrackingPage} />

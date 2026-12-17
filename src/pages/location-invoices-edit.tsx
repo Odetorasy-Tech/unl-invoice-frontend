@@ -1,6 +1,7 @@
 import { apiUrl, getLocationInvoice } from "@/api-client";
 import { InvoiceProgressDialog, useProgressModal } from "@/components/InvoiceProgressDialog";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
+import { fetchDocBytes } from "@/lib/package-download";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useLocation, useParams } from "wouter";
 import { format } from "date-fns";
@@ -717,14 +718,23 @@ export default function LocationInvoiceEditPage() {
                       <span className="flex items-center gap-1.5 truncate max-w-70 text-muted-foreground">
                         <FileText className="h-3.5 w-3.5 shrink-0" />
                         {doc.objectPath ? (
-                          <a
-                            href={doc.objectPath}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="truncate hover:underline"
+                          <button
+                            type="button"
+                            className="truncate text-left hover:underline"
+                            onClick={async () => {
+                              // objectPath is a storage key, not a web address: fetch it, then open
+                              try {
+                                const bytes = await fetchDocBytes(doc as any);
+                                const url = URL.createObjectURL(new Blob([bytes], { type: doc.contentType || "application/pdf" }));
+                                window.open(url, "_blank", "noopener");
+                                setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                              } catch {
+                                toast({ title: "Could not open this file", variant: "destructive" });
+                              }
+                            }}
                           >
                             {doc.filename}
-                          </a>
+                          </button>
                         ) : (
                           <span className="truncate">{doc.filename}</span>
                         )}

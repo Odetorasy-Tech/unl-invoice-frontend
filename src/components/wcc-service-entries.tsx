@@ -1,13 +1,12 @@
-// On a WCC's page: its SEs, how much of the WCC they cover, and any excess
-// (SEs above the WCC value) that can be applied to another WCC of the same client.
+// On a WCC's page: its SEs, how much of the WCC is covered (reconciled), and any excess
+// (SEs above the WCC value). Covering is done on the Reconcile page.
 import { useState } from "react";
 import { Link } from "wouter";
-import { ArrowRightLeft, Loader2, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Plus, Trash2 } from "lucide-react";
 import {
+  COVER_STATUS_STYLE,
   apiErrorMessage,
-  useApplyWccExcess,
   useDeleteWccExcess,
-  useListWccs,
   useWccServiceEntries,
   type ServiceEntry,
 } from "@/api-client";
@@ -16,53 +15,24 @@ import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useToast } from "@/hooks/use-toast";
 
 const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const list = (res: unknown): any[] => (Array.isArray(res) ? res : ((res as any)?.data ?? []));
 
-export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId?: number }) {
+export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number }) {
   const { data, isLoading } = useWccServiceEntries(wccId);
-  const { data: wccsRes } = useListWccs();
-  const apply = useApplyWccExcess();
   const removeApp = useDeleteWccExcess();
-  const { toast } = useToast();
   const [editing, setEditing] = useState<ServiceEntry | null>(null);
   const [adding, setAdding] = useState(false);
-  const [excessOpen, setExcessOpen] = useState(false);
-  const [excess, setExcess] = useState({ toWccId: "", currency: "USD" as "USD" | "NGN", amount: "", note: "" });
 
   if (isLoading || !data) return null;
   const { summary } = data;
   const currencies = (["USD", "NGN"] as const).filter(
     (c) => summary[c].wcc > 0 || summary[c].se > 0 || summary[c].coveredIn > 0,
   );
-  const hasAvailable = currencies.some((c) => summary[c].available > 0);
-  const otherWccs = list(wccsRes).filter((w) => w.id !== wccId && (!clientId || w.clientId === clientId));
-
-  const openExcess = () => {
-    const cur = currencies.find((c) => summary[c].available > 0) ?? "USD";
-    setExcess({ toWccId: "", currency: cur, amount: String(summary[cur].available), note: "" });
-    setExcessOpen(true);
-  };
-
-  const submitExcess = async () => {
-    const amount = Number(excess.amount.replace(/,/g, ""));
-    if (!excess.toWccId) return errorDialog({ title: "Pick a WCC", message: "Choose which WCC the excess should cover." });
-    if (!amount || amount <= 0) return errorDialog({ title: "Check the amount", message: "Type an amount above 0." });
-    try {
-      await apply.mutateAsync({ wccId, data: { toWccId: Number(excess.toWccId), currency: excess.currency, amount, note: excess.note } });
-      toast({ title: "Excess applied" });
-      setExcessOpen(false);
-    } catch (err) {
-      errorDialog({ title: "Not applied", message: apiErrorMessage(err) });
-    }
-  };
+  const rec = data.reconcile;
+  const firstSe = data.serviceEntries[0];
+  const reconcileHref = firstSe ? `/reconcile?se=${firstSe.id}` : "/reconcile";
 
   const undo = async (id: number, label: string) => {
     if (!(await confirmDialog({ title: "Undo this?", description: label, confirmText: "Undo", destructive: true }))) return;
@@ -81,17 +51,24 @@ export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId
           <CardDescription className="text-xs">SEs raised from this WCC, and the invoices billed on each.</CardDescription>
         </div>
         <div className="flex gap-2">
-          {hasAvailable && (
-            <Button size="sm" variant="outline" onClick={openExcess}>
-              <ArrowRightLeft className="mr-2 h-4 w-4" /> Apply excess
-            </Button>
-          )}
+          <Button size="sm" variant="outline" asChild>
+            <Link href={reconcileHref}>
+              <ArrowRightLeft className="mr-2 h-4 w-4" /> Reconcile
+            </Link>
+          </Button>
           <Button size="sm" onClick={() => setAdding(true)}>
             <Plus className="mr-2 h-4 w-4" /> Add SE
           </Button>
         </div>
       </CardHeader>
       <CardContent className="pt-4 space-y-4">
+        {rec && (
+          <div className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Reconciliation:</span>
+            <Badge variant="outline" className={COVER_STATUS_STYLE[rec.status] ?? ""}>{rec.statusLabel}</Badge>
+            {rec.status === "COVERED_BY_EXCESS" && <span className="text-xs text-muted-foreground">Paid on arrival, no invoice expected.</span>}
+          </div>
+        )}
         {currencies.length > 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
             {currencies.map((c) => {
@@ -100,8 +77,9 @@ export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId
                 <div key={c} className="rounded-lg border p-3 text-sm space-y-1">
                   <div className="flex justify-between"><span className="text-muted-foreground">WCC value</span><span className="font-mono">{c} {money(s.wcc)}</span></div>
                   <div className="flex justify-between"><span className="text-muted-foreground">SEs</span><span className="font-mono">{c} {money(s.se)}</span></div>
+                  <div className="flex justify-between"><span className="text-muted-foreground">Covered (reconciled)</span><span className="font-mono">{c} {money(s.covered)}</span></div>
                   {s.coveredIn > 0 && (
-                    <div className="flex justify-between"><span className="text-muted-foreground">Covered by other WCCs' excess</span><span className="font-mono">{c} {money(s.coveredIn)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">of which by other SEs' excess</span><span className="font-mono">{c} {money(s.coveredIn)}</span></div>
                   )}
                   <div className="flex justify-between font-medium">
                     <span>Still to cover</span>
@@ -109,7 +87,7 @@ export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId
                   </div>
                   {s.excess > 0 && (
                     <div className="flex justify-between text-amber-700">
-                      <span>Excess (SEs above WCC)</span>
+                      <span>Excess (SEs above WCC, once covered)</span>
                       <span className="font-mono">{c} {money(s.excess)}{s.appliedOut > 0 ? ` · ${money(s.available)} free` : ""}</span>
                     </div>
                   )}
@@ -164,9 +142,25 @@ export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId
           </TableBody>
         </Table>
 
+        {rec && rec.coverages.length > 0 && (
+          <div className="space-y-1 text-sm">
+            <p className="font-medium">Reconciliation history</p>
+            {rec.coverages.map((c) => (
+              <div key={c.id} className={c.reversedAt ? "line-through opacity-60" : ""}>
+                <Badge variant="outline" className="mr-2">{c.kind === "DIRECT" ? "Own SE" : "Excess"}</Badge>
+                SE <Link href={`/reconcile?se=${c.seId}`} className="font-mono text-primary hover:underline">{c.seNumber}</Link>{" "}
+                {c.seCurrency} {money(c.seAmount)}
+                {c.seCurrency !== c.wccCurrency && ` = ${c.wccCurrency} ${money(c.wccAmount)} at ${money(c.fxRate ?? 0)}`}
+                <span className="text-muted-foreground"> · {new Date(c.createdAt).toLocaleDateString()}</span>
+                {c.note ? <span className="text-muted-foreground"> · {c.note}</span> : null}
+              </div>
+            ))}
+          </div>
+        )}
+
         {(data.excessUsed.length > 0 || data.excessReceived.length > 0) && (
           <div className="space-y-1 text-sm">
-            <p className="font-medium">Excess moved</p>
+            <p className="font-medium">Excess moved (old records)</p>
             {data.excessUsed.map((a) => (
               <div key={a.id} className="flex items-center justify-between gap-2">
                 <span>
@@ -193,58 +187,6 @@ export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId
       <SeDialog open={adding} onOpenChange={setAdding} wccId={wccId} />
       <SeDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} entry={editing} />
 
-      <Dialog open={excessOpen} onOpenChange={setExcessOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Apply excess to another WCC</DialogTitle>
-            <DialogDescription>The SEs on this WCC are above its value. Use the extra to cover another WCC of the same client.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <div className="space-y-1">
-              <Label className="text-xs">WCC to cover</Label>
-              <Select value={excess.toWccId} onValueChange={(v) => setExcess({ ...excess, toWccId: v })}>
-                <SelectTrigger><SelectValue placeholder="Choose a WCC" /></SelectTrigger>
-                <SelectContent>
-                  {otherWccs.map((w) => (
-                    <SelectItem key={w.id} value={String(w.id)}>
-                      {w.wccNumber}{w.jobDescription ? ` — ${String(w.jobDescription).slice(0, 40)}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-[110px_1fr] gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Currency</Label>
-                <Select
-                  value={excess.currency}
-                  onValueChange={(v) => setExcess({ ...excess, currency: v as "USD" | "NGN", amount: String(summary[v as "USD" | "NGN"].available) })}
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {currencies.filter((c) => summary[c].available > 0).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Amount (free: {money(summary[excess.currency].available)})</Label>
-                <Input inputMode="decimal" value={excess.amount} onChange={(e) => setExcess({ ...excess, amount: e.target.value })} />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Note (optional)</Label>
-              <Input value={excess.note} onChange={(e) => setExcess({ ...excess, note: e.target.value })} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setExcessOpen(false)}>Cancel</Button>
-            <Button onClick={submitExcess} disabled={apply.isPending}>
-              {apply.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Apply
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </Card>
   );
 }

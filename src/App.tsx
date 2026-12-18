@@ -20,6 +20,7 @@ import PostingsPage from "./pages/postings";
 import ReportsPage from "./pages/reports";
 import ApprovalsPage from "./pages/approvals";
 import ServiceEntriesPage from "./pages/service-entries";
+import ReconcilePage from "./pages/reconcile";
 import ProformasList from "./pages/proformas-list";
 import TrackerPage from "./pages/tracker";
 import ReceivePaymentPage from "./pages/receive-payment";
@@ -140,6 +141,7 @@ function Router() {
               <Route path="/reports" component={ReportsPage} />
               <Route path="/approvals" component={ApprovalsPage} />
               <Route path="/service-entries" component={ServiceEntriesPage} />
+              <Route path="/reconcile" component={ReconcilePage} />
               <Route path="/proformas" component={ProformasList} />
               <Route path="/tracker" component={TrackerPage} />
               <Route path="/receive-payment" component={ReceivePaymentPage} />

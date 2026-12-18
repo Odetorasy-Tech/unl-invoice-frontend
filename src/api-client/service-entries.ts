@@ -48,6 +48,7 @@ export type ServiceEntryInput = {
 export type CurrencyBalance = {
   wcc: number;
   se: number;
+  covered: number;
   coveredIn: number;
   remaining: number;
   excess: number;
@@ -72,6 +73,7 @@ export type WccServiceEntries = {
   serviceEntries: ServiceEntry[];
   excessUsed: ExcessApplication[];
   excessReceived: ExcessApplication[];
+  reconcile?: import("./reconcile").WccReconcile;
 };
 
 export type NeedsLinking = {
@@ -244,6 +246,12 @@ export type TrackerKind = "OUT_INV" | "SENT_INV" | "OUT_WCC" | "SENT_WCC" | "PAI
 
 export type TrackerPreview = {
   sheets: { sheet: string; kind: TrackerKind; label: string; rows: number }[];
+  /** sheets of the other tracker in the same file: not uploaded here */
+  skipped?: string[];
+  /** paid in the app, outstanding on the tracker, no payment advice: will be marked unpaid */
+  unpaid?: number;
+  /** outstanding on the tracker but left paid (payment advice exists, or paid through a bank receipt) */
+  keptPaid?: string[];
   changes: number;
   added: number;
   notFound: string[];
@@ -268,18 +276,22 @@ export type TrackerRows = {
   rows: TrackerRowView[];
   kinds: Record<TrackerKind, string>;
   customers: string[];
-  lastImport: { filename: string; at: string; counts: Record<string, number> } | null;
+  lastImport: { filename: string; at: string; counts: Record<string, number | string> } | null;
 };
 
-function trackerForm({ file, clientIds, addMissing }: TrackerUpload) {
+/** The invoice tracker and the WCC tracker are uploaded and downloaded separately. */
+export type TrackerType = "INVOICES" | "WCC";
+
+function trackerForm({ file, clientIds, addMissing, trackerType }: TrackerUpload) {
   const fd = new FormData();
   fd.append("file", file);
+  fd.append("trackerType", trackerType);
   fd.append("clientIds", clientIds.join(","));
   fd.append("addMissing", addMissing ? "true" : "false");
   return fd;
 }
 
-export type TrackerUpload = { file: File; clientIds: number[]; addMissing: boolean };
+export type TrackerUpload = { file: File; clientIds: number[]; addMissing: boolean; trackerType: TrackerType };
 
 export function usePreviewTracker() {
   return useMutation({
@@ -297,11 +309,11 @@ export function useImportTracker() {
   });
 }
 
-export function useTrackerRows(clientIds: number[]) {
+export function useTrackerRows(clientIds: number[], trackerType: TrackerType) {
   const ids = clientIds.join(",");
   return useQuery({
-    queryKey: ["tracker-rows", ids],
-    queryFn: () => customFetch<TrackerRows>(`/api/tracker/rows${ids ? `?clientIds=${ids}` : ""}`),
+    queryKey: ["tracker-rows", ids, trackerType],
+    queryFn: () => customFetch<TrackerRows>(`/api/tracker/rows?trackerType=${trackerType}${ids ? `&clientIds=${ids}` : ""}`),
   });
 }
 
@@ -310,17 +322,17 @@ export type TrackerSchedule = {
   fileName: string;
 };
 
-export function useTrackerSchedule(clientIds: number[]) {
+export function useTrackerSchedule(clientIds: number[], trackerType: TrackerType) {
   const ids = clientIds.join(",");
   return useQuery({
-    queryKey: ["tracker-schedule", ids],
+    queryKey: ["tracker-schedule", ids, trackerType],
     enabled: !!ids,
-    queryFn: () => customFetch<TrackerSchedule>(`/api/tracker/schedule?clientIds=${ids}`),
+    queryFn: () => customFetch<TrackerSchedule>(`/api/tracker/schedule?trackerType=${trackerType}&clientIds=${ids}`),
   });
 }
 
-export function trackerScheduleUrl(clientIds: number[]) {
-  return apiUrl(`/api/tracker/schedule/download?clientIds=${clientIds.join(",")}`);
+export function trackerScheduleUrl(clientIds: number[], trackerType: TrackerType) {
+  return apiUrl(`/api/tracker/schedule/download?trackerType=${trackerType}&clientIds=${clientIds.join(",")}`);
 }
 
 

@@ -5,6 +5,7 @@ import { Copy, Mail } from "lucide-react";
 import { SendEmailDialog } from "@/components/send-email-dialog";
 import { ProformaPanel } from "@/components/proforma-panel";
 import { EmailHistory } from "@/components/email-history";
+import { SapChoicesCard } from "@/components/sap-choices-card";
 import { SupportingDocuments, type SupportingDoc } from "@/components/supporting-documents";
 import { ConfirmDelete } from "@/components/list/ConfirmDelete";
 import {
@@ -660,6 +661,10 @@ export default function InvoiceDetail() {
                   </div>
                 </div>
               </DetailCard>
+            )}
+
+            {!(invoice as any).isProforma && (
+              <SapChoicesCard docType="INVOICE" id={Number(id)} posted={!!invoice.posted} />
             )}
 
             <SupportingDocuments

@@ -31,8 +31,10 @@ const DEFAULT_FILTERS = { type: "ALL", client: "ALL", from: "", to: "", invoicin
 // SE status from the server (WCC -> SE -> invoice)
 const SE_STATUS: Record<string, { label: string; className: string }> = {
   NO_SE: { label: "No SE yet", className: "border-amber-300 text-amber-700" },
-  PARTLY_SE: { label: "Partly SE'd", className: "border-sky-300 text-sky-700" },
-  FULLY_SE: { label: "Fully SE'd", className: "border-indigo-300 text-indigo-700" },
+  SE_UNRECONCILED: { label: "SE not reconciled", className: "border-orange-300 text-orange-700" },
+  PARTLY_COVERED: { label: "Partly covered", className: "border-sky-300 text-sky-700" },
+  COVERED: { label: "Covered", className: "border-indigo-300 text-indigo-700" },
+  COVERED_BY_EXCESS: { label: "Covered by excess", className: "border-teal-300 text-teal-700" },
   INVOICED: { label: "Invoiced", className: "border-violet-300 text-violet-700" },
   PAID: { label: "Paid", className: "border-green-300 text-green-700" },
 };

@@ -12,6 +12,7 @@ import {
   type ServiceEntry,
 } from "@/api-client";
 import { SeDialog } from "@/components/se-dialog";
+import { SeWccActions } from "@/components/se-wcc-actions";
 import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,7 +62,10 @@ function SeTable({ rows, onOpen }: { rows: ServiceEntry[]; onOpen: (se: ServiceE
                     {se.wccNumber}
                   </Link>
                 ) : (
-                  <Badge variant="outline" className="text-amber-700 border-amber-300">No WCC</Badge>
+                  <div className="flex items-center gap-2 flex-wrap" onClick={(e) => e.stopPropagation()}>
+                    <Badge variant="outline" className="text-amber-700 border-amber-300">No WCC</Badge>
+                    <SeWccActions seId={se.id} seNumber={se.seNumber} />
+                  </div>
                 )}
               </TableCell>
               <TableCell className="text-sm">{se.poNumber || "—"}</TableCell>
@@ -108,7 +112,7 @@ function NeedsLinkingTab({ onOpen }: { onOpen: (se: ServiceEntry) => void }) {
       <section className="space-y-2">
         <div>
           <h3 className="font-semibold">SEs without a WCC ({data.serviceEntries.length})</h3>
-          <p className="text-xs text-muted-foreground">Open one and pick its WCC.</p>
+          <p className="text-xs text-muted-foreground">Click Link to a WCC. If its WCC was never entered, create it from the SE there.</p>
         </div>
         <SeTable rows={data.serviceEntries} onOpen={onOpen} />
       </section>
@@ -242,6 +246,9 @@ export default function ServiceEntriesPage() {
           <p className="text-sm text-muted-foreground">Each SE comes from a WCC and is billed by one or more invoices.</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/reconcile">Reconcile</Link>
+          </Button>
           <Button variant="outline" onClick={runSync} disabled={sync.isPending}>
             {sync.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             Link existing data

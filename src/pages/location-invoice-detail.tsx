@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { SendEmailDialog } from "@/components/send-email-dialog";
 import { EmailHistory } from "@/components/email-history";
+import { SapChoicesCard } from "@/components/sap-choices-card";
 import { SupportingDocuments, type SupportingDoc } from "@/components/supporting-documents";
 import { ConfirmDelete } from "@/components/list/ConfirmDelete";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
@@ -731,6 +732,8 @@ export default function LocationInvoiceDetail() {
                 </div>
               </div>
             </DetailCard>
+
+            <SapChoicesCard docType="LOCATION_INVOICE" id={id} posted={!!invoice.posted} />
 
             <SupportingDocuments
               documents={documents as SupportingDoc[]}

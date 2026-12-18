@@ -212,6 +212,11 @@ export default function WccDetail() {
     { query: { queryKey: ["locations", wcc?.clientId], enabled: dialogOpen && isLocationInvoice && !!wcc?.clientId } }
   );
   const locations = Array.isArray(locationsResponse) ? locationsResponse.filter((l) => l.active) : [];
+  // all the client's locations, to name the WCC's own
+  const { data: wccLocations } = useListLocations(
+    { clientId: wcc?.clientId },
+    { query: { queryKey: ["locations", wcc?.clientId, "all"], enabled: !!wcc?.clientId } }
+  );
 
   const { data: locationDetail } = useGetLocation(selectedLocationId ?? 0, {
     query: { queryKey: ["location", selectedLocationId], enabled: !!selectedLocationId && dialogOpen }
@@ -804,6 +809,7 @@ export default function WccDetail() {
     </>
   );
   const wccClient = clients.find((c) => c.id === wcc.clientId);
+  const locName = ((wccLocations ?? []) as any[]).find((l) => l.id === (wcc as any).locationId)?.name as string | undefined;
   const convertedCount = lineItems.filter((l) => !!l.convertedToPo).length;
   const typeLabel = wcc.wccType === "RIG_RATE" ? "Rig rate" : wcc.wccType === "CATERING" ? "Catering" : wcc.wccType === "NORMAL" ? "Normal" : wcc.wccType;
   const hasUsd = wcc.totalUsd != null && Number(wcc.totalUsd) !== 0;
@@ -880,6 +886,18 @@ export default function WccDetail() {
                   <Field label="Prepared by" hint={wcc.preparedByTitle || undefined}>{wcc.preparedByName || "—"}</Field>
                   <Field label="Lines">{lineItems.length} ({convertedCount} invoiced)</Field>
                   <Field label="Documents">{docOrder.length}/{MAX_WCC_DOCUMENTS}</Field>
+                  <Field label="Location">{locName || "— (pick one on Edit)"}</Field>
+                  <Field label="Value in">{(wcc as any).valueCurrency || "USD and NGN as typed"}</Field>
+                  <Field label="Currency split" hint={(wcc as any).fxRate ? `rate ₦${fmtMoney((wcc as any).fxRate)}/$${(wcc as any).fxRateDate ? ` (${prettyDate((wcc as any).fxRateDate)})` : ""}` : undefined}>
+                    {(wcc as any).splitEnabled
+                      ? `${Number((wcc as any).splitPercent)}% to ${(wcc as any).valueCurrency === "USD" ? "NGN" : "USD"}`
+                      : "None"}
+                  </Field>
+                  {(wcc as any).valueCurrency && (
+                    <Field label="To cover">
+                      ${fmtMoney((wcc as any).allocUsd)} · ₦{fmtMoney((wcc as any).allocNgn)}
+                    </Field>
+                  )}
                   <Field label="Created">{prettyDate(wcc.createdAt)}</Field>
                   <Field label="Last updated">{prettyDate(wcc.updatedAt)}</Field>
                 </FieldGrid>

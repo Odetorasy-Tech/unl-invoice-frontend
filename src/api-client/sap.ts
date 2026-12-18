@@ -96,7 +96,7 @@ export function useMarkPosted() {
 }
 
 // ── SAP files ────────────────────────────────────────────────────────────
-export type SapDocRef = { documentType: PostingDocType; id: number };
+export type SapDocRef = { documentType: PostingDocType; id: number; postingDate?: string | null };
 
 export type SapPreview = {
   postingDate: string;
@@ -107,6 +107,9 @@ export type SapPreview = {
     invoiceNumber: string;
     clientName: string;
     problems: string[];
+    /** bulk posting: period month-end if made in a later month, else the day it was made */
+    suggestedDate?: string | null;
+    chosenByHand?: boolean;
     salesOrder: null | {
       accountId: string;
       salesUnit: string;
@@ -298,7 +301,7 @@ export type SapDirectResult = {
 
 export type SapParts = { shipFrom: boolean; price: boolean; attach: boolean };
 
-export type SapDirectItem = { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number };
+export type SapDirectItem = { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number; postingDate?: string | null };
 
 /**
  * One invoice per request (keeps each call inside the proxy time limit).
@@ -412,5 +415,38 @@ export function useDeleteSapProduct() {
   return useMutation({
     mutationFn: (id: number) => customFetch<void>(`/api/sap/products/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sap-catalog"] }),
+  });
+}
+
+// ── SAP choices saved on one invoice: one sales unit, a product per line ──
+export type InvoiceSapChoices = {
+  plan: SapPreview["files"][number];
+  salesUnit: string;
+  markupProduct?: string;
+  hasMarkup?: boolean;
+  lines?: { serialNo: number; description: string; amount: number | null; sapProduct: string }[];
+  product?: string; // location invoice
+};
+
+const sapChoicesUrl = (docType: PostingDocType, id: number) =>
+  docType === "INVOICE" ? `/api/invoices/${id}/sap` : `/api/location-invoices/${id}/sap`;
+
+export function useInvoiceSapChoices(docType: PostingDocType, id: number) {
+  return useQuery({
+    queryKey: ["sap-choices", docType, id],
+    enabled: !!id,
+    queryFn: () => customFetch<InvoiceSapChoices>(sapChoicesUrl(docType, id)),
+  });
+}
+
+export function useSaveInvoiceSapChoices(docType: PostingDocType, id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { salesUnit?: string | null; markupProduct?: string | null; lineProducts?: (string | null)[]; product?: string | null }) =>
+      customFetch<InvoiceSapChoices>(sapChoicesUrl(docType, id), { method: "PUT", body: JSON.stringify(body) }),
+    onSuccess: (data) => {
+      qc.setQueryData(["sap-choices", docType, id], data);
+      qc.invalidateQueries({ queryKey: ["pending-postings"] });
+    },
   });
 }

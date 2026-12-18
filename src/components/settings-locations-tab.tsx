@@ -21,6 +21,9 @@ import {
   type LocationRate,
   type LocationPaymentSplit,
   type BankAccount,
+  useLocationExchangeRate,
+  useSetLocationExchangeRate,
+  apiErrorMessage,
 } from "@/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -847,6 +850,7 @@ function LocationDetailDialog({
         ) : (
           <div className="space-y-6">
             {client?.usesWcc && <LocationWccDefaults location={location} />}
+            <LocationExchangeRateBox locationId={location.id} />
             <div>
               <h4 className="text-sm font-semibold mb-2">
                 Rig rates <span className="text-muted-foreground font-normal">(company share: {location.companySharePercent}%)</span>
@@ -1283,6 +1287,72 @@ export function LocationsTab() {
         open={detailOpen}
         onOpenChange={setDetailOpen}
       />
+    </div>
+  );
+}
+
+/** Naira per 1 US dollar for this location; WCC currency splits use it. Every change is kept. */
+function LocationExchangeRateBox({ locationId }: { locationId: number }) {
+  const { data } = useLocationExchangeRate(locationId);
+  const setRate = useSetLocationExchangeRate(locationId);
+  const { toast } = useToast();
+  const [rate, setRateValue] = useState("");
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [showAll, setShowAll] = useState(false);
+  const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+
+  const save = async () => {
+    const n = Number(rate);
+    if (!(n > 0)) {
+      toast({ title: "Enter the rate", description: "Naira per 1 US dollar, e.g. 1500", variant: "destructive" });
+      return;
+    }
+    try {
+      await setRate.mutateAsync({ rate: n, effectiveDate: date || null });
+      setRateValue("");
+      toast({ title: "Exchange rate saved", description: "New WCC splits for this location use it. Saved WCCs keep their rate." });
+    } catch (err) {
+      toast({ title: "Not saved", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
+  const history = data?.history ?? [];
+  return (
+    <div>
+      <h4 className="text-sm font-semibold mb-2">Exchange rate</h4>
+      <div className="space-y-3 rounded-md border border-input p-3">
+        <p className="text-sm">
+          {data?.rate ? (
+            <>Current: <b>₦{fmt(data.rate)}</b> per $1{data.date ? ` (from ${data.date})` : ""}</>
+          ) : (
+            <span className="text-amber-700">No rate yet. WCCs split between dollars and naira need one.</span>
+          )}
+        </p>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="space-y-1">
+            <Label className="text-xs">New rate (₦ per $1)</Label>
+            <Input type="number" step="0.01" className="w-36" value={rate} onChange={(e) => setRateValue(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">From</Label>
+            <Input type="date" className="w-40" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <Button size="sm" onClick={save} disabled={setRate.isPending}>Save rate</Button>
+        </div>
+        {history.length > 0 && (
+          <div className="text-xs text-muted-foreground">
+            <p className="mb-1 font-medium">Earlier rates</p>
+            {(showAll ? history : history.slice(0, 3)).map((h, i) => (
+              <p key={i}>{h.date}: ₦{fmt(h.rate)}{h.note ? ` · ${h.note}` : ""}</p>
+            ))}
+            {history.length > 3 && (
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setShowAll((v) => !v)}>
+                {showAll ? "Show fewer" : `Show all ${history.length}`}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

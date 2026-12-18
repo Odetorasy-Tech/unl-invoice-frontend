@@ -126,6 +126,14 @@ function PendingPostings() {
   // "" = automatic: invoice date, or the last day of the invoice's month if that month is over
   const [postingDate, setPostingDate] = useState("");
   const [preview, setPreview] = useState<SapPreview | null>(null);
+  // bulk posting: each invoice's own date ("DOC:id" -> yyyy-mm-dd), pre-filled by the period rule
+  const [dates, setDates] = useState<Record<string, string>>({});
+  const fileKey = (f: { documentType: string; documentId: number }) => `${f.documentType}:${f.documentId}`;
+  const startDates = (plan: SapPreview) => {
+    const next: Record<string, string> = {};
+    for (const f of plan.files) next[fileKey(f)] = postingDate || f.suggestedDate || f.salesOrder?.postingDate || "";
+    setDates(next);
+  };
   const [soNumbers, setSoNumbers] = useState<Record<string, string>>({});
   const [markOpen, setMarkOpen] = useState(false);
 
@@ -181,6 +189,7 @@ function PendingPostings() {
   const openConfirm = async () => {
     try {
       const plan = await previewMut.mutateAsync({ items: refs, postingDate: postingDate || null });
+      startDates(plan);
       setCheckResults({});
       setDiagnosis(null);
       setConfirm(plan);
@@ -189,10 +198,16 @@ function PendingPostings() {
     }
   };
 
+  // one invoice: the usual date handling; several (bulk): each invoice's own date
+  const isBulk = (confirm?.files.length ?? 0) > 1;
   const confirmItems = () =>
     (confirm?.files ?? [])
       .filter((f) => f.problems.length === 0)
-      .map((f) => ({ documentType: f.documentType, id: f.documentId }));
+      .map((f) => ({
+        documentType: f.documentType,
+        id: f.documentId,
+        ...(isBulk && dates[fileKey(f)] ? { postingDate: dates[fileKey(f)] } : {}),
+      }));
 
   const runCheck = async () => {
     const items = confirmItems();
@@ -248,7 +263,9 @@ function PendingPostings() {
 
   const openPreview = async () => {
     try {
-      setPreview(await previewMut.mutateAsync({ items: refs, postingDate: postingDate || null }));
+      const plan = await previewMut.mutateAsync({ items: refs, postingDate: postingDate || null });
+      startDates(plan);
+      setPreview(plan);
     } catch (err) {
       toast({ title: "Preview failed", description: apiErrorMessage(err), variant: "destructive" });
     }
@@ -256,7 +273,11 @@ function PendingPostings() {
 
   const runGenerate = async () => {
     try {
-      const res = await generate.mutateAsync({ items: refs, postingDate: postingDate || null });
+      const bulk = (preview?.files.length ?? 0) > 1;
+      const res = await generate.mutateAsync({
+        items: refs.map((r) => ({ ...r, ...(bulk && dates[`${r.documentType}:${r.id}`] ? { postingDate: dates[`${r.documentType}:${r.id}`] } : {}) })),
+        postingDate: postingDate || null,
+      });
       toast({ title: "SAP upload files ready", description: `${res.name} downloaded. Upload them with the SAP add-in.` });
       setPreview(null);
       setSelected(new Set());
@@ -324,7 +345,9 @@ function PendingPostings() {
             {postingDate && <Button variant="ghost" size="sm" onClick={() => setPostingDate("")}>Automatic</Button>}
           </div>
           <p className="text-[11px] text-muted-foreground">
-            {postingDate ? "Same date for all." : "Automatic: invoice date, or month-end if the invoice's month is over."}
+            {postingDate
+              ? "Same date for all (you can still change each invoice's date in the next screen)."
+              : "Several invoices: each gets its own date (month-end of its period if made later, else the day it was made); change any in the next screen."}
           </p>
         </div>
         <Button onClick={openPreview} disabled={chosen.length === 0 || previewMut.isPending}>
@@ -384,8 +407,19 @@ function PendingPostings() {
                       <TableCell rowSpan={lines.length} className="align-top">
                         <div className="font-medium">{f.invoiceNumber}</div>
                         <div className="text-xs text-muted-foreground">
-                          {f.clientName} · {f.salesOrder!.postingDate} · {f.salesOrder!.accountId}
+                          {f.clientName} · {f.salesOrder!.salesUnit} · {f.salesOrder!.accountId}
+                          {f.chosenByHand ? " · SAP set on invoice" : ""}
                         </div>
+                        {isBulk ? (
+                          <Input
+                            type="date"
+                            className="mt-1 h-8 w-40"
+                            value={dates[key] ?? ""}
+                            onChange={(e) => setDates((d) => ({ ...d, [key]: e.target.value }))}
+                          />
+                        ) : (
+                          <div className="text-xs text-muted-foreground">Posting date {f.salesOrder!.postingDate}</div>
+                        )}
                         {check && (
                           <div className={`mt-1 text-xs ${check.status === "OK" || check.status === "POSTED" ? "text-green-700" : "text-destructive"}`}>
                             {check.status === "OK" ? "SAP check OK" : check.status === "POSTED" ? `Created: SO ${check.salesOrderId}` : check.status}
@@ -526,7 +560,7 @@ function PendingPostings() {
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
         <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>SAP upload files — posting date {preview?.postingDate === "auto" ? "automatic per invoice" : preview?.postingDate}</DialogTitle>
+            <DialogTitle>SAP upload files — {(preview?.files.length ?? 0) > 1 ? "a posting date per invoice" : `posting date ${preview?.postingDate === "auto" ? "automatic" : preview?.postingDate}`}</DialogTitle>
             <DialogDescription>One sales order file per invoice, zipped. Check the values SAP will receive.</DialogDescription>
           </DialogHeader>
           <Table>
@@ -558,7 +592,18 @@ function PendingPostings() {
                       <TableCell>{f.salesOrder?.salesUnit}</TableCell>
                       <TableCell>{f.salesOrder?.items.map((i) => i.productId).join(" + ")}</TableCell>
                       <TableCell>{f.salesOrder?.currency}</TableCell>
-                      <TableCell>{f.salesOrder?.postingDate}</TableCell>
+                      <TableCell>
+                        {(preview?.files.length ?? 0) > 1 ? (
+                          <Input
+                            type="date"
+                            className="h-8 w-40"
+                            value={dates[fileKey(f)] ?? ""}
+                            onChange={(e) => setDates((d) => ({ ...d, [fileKey(f)]: e.target.value }))}
+                          />
+                        ) : (
+                          f.salesOrder?.postingDate
+                        )}
+                      </TableCell>
                     </>
                   )}
                 </TableRow>
@@ -567,7 +612,7 @@ function PendingPostings() {
           </Table>
           {preview && !preview.ready && (
             <p className="text-sm text-destructive">
-              Fix the missing SAP details in <Link href="/settings/sap" className="underline">Settings → SAP</Link>, or untick those invoices.
+              Fix the missing SAP details on the invoice (SAP posting box) or in <Link href="/settings/sap" className="underline">Settings → SAP</Link>, or untick those invoices.
             </p>
           )}
           <DialogFooter>

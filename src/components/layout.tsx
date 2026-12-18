@@ -23,6 +23,7 @@ import {
   Upload,
   ShieldCheck,
   Link2,
+  ArrowRightLeft,
   FileQuestion,
   Sheet as SheetIcon,
   Wallet,
@@ -63,8 +64,9 @@ const MAIN_MENU: NavItem[] = [
   { href: "/reports", label: "Reports", icon: TrendingUp },
   { href: "/wcc", label: "WCC", icon: ClipboardCheck },
   { href: "/service-entries", label: "Service Entries", icon: Link2 },
+  { href: "/reconcile", label: "Reconcile SE & WCC", icon: ArrowRightLeft },
   { href: "/proformas", label: "Pro Formas", icon: FileQuestion },
-  { href: "/tracker", label: "Offline Tracker", icon: SheetIcon },
+  { href: "/tracker", label: "Offline Trackers", icon: SheetIcon },
 ];
 
 const OTHERS: NavItem[] = [

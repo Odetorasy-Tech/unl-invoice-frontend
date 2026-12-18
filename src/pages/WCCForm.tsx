@@ -1,4 +1,5 @@
-import { apiUrl, useAddWccDocument, useCreateWcc, useGetLocation, useListClients, useListLocations, useCurrentUser, customFetch } from "@/api-client";
+import { apiUrl, useAddWccDocument, useCreateWcc, useGetLocation, useListClients, useListLocations, useCurrentUser, customFetch, useReconcileSe } from "@/api-client";
+import { errorDialog } from "@/components/feedback";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import WccPreviewTemplate from "@/components/WccPreviewTemplate";
 import CateringAnalysisCalculator from "@/components/Cateringanalysiscalculator";
@@ -6,6 +7,7 @@ import { CATERING_LABELS } from "@/lib/generateCateringBreakdownPdf";
 import RigRateAnalysisCalculator from "@/components/RigRateAnalysisCalculator";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WccCurrencyFields, wccCurrencyPayload, type WccCurrencyValue } from "@/components/wcc-currency-fields";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -167,6 +169,13 @@ export default function WccForm() {
   const createMutation = useCreateWcc();
   const addDocument = useAddWccDocument();
 
+  // "Create WCC from SE": the SE that has no WCC yet; the new WCC is linked to it on save
+  const [fromSeId] = useState<number | null>(() => {
+    const v = Number(new URLSearchParams(window.location.search).get("fromSe"));
+    return v > 0 ? v : null;
+  });
+  const { data: fromSe } = useReconcileSe(fromSeId);
+
   const form = useForm<FormValues>({
     resolver: zodResolver(wccSchema as any),
     defaultValues: {
@@ -182,6 +191,17 @@ export default function WccForm() {
 
   const wccType = form.watch("wccType");
   const clientId = form.watch("clientId");
+
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    if (!fromSe || prefilled) return;
+    if (fromSe.se.wccId) {
+      errorDialog({ title: "This SE already has a WCC", message: `SE ${fromSe.se.seNumber} is already linked to a WCC, so a new one won't be linked to it.` });
+    }
+    if (fromSe.se.clientId) form.setValue("clientId", fromSe.se.clientId as any);
+    if (fromSe.se.poNumber) form.setValue("poNumber", fromSe.se.poNumber);
+    setPrefilled(true);
+  }, [fromSe, prefilled, form]);
   const isRigRate = wccType === "RIG_RATE";
   const isCatering = wccType === "CATERING";
   const selectedClient = clients.find((c) => c.id === Number(clientId));
@@ -258,6 +278,8 @@ export default function WccForm() {
   };
 
   const [selectedLocationId, setSelectedLocationId] = useState<number | null>(null);
+  // every WCC belongs to a location; its value is in one currency, part may be paid in the other
+  const [currencyValue, setCurrencyValue] = useState<WccCurrencyValue>({ valueCurrency: "USD", splitEnabled: false, splitPercent: "" });
   const [rateInputs, setRateInputs] = useState<Record<number, { hoursWorked: string; billableDays: string; splitPercent?: string; splitExchangeRate?: string }>>({});
   const [qtyByCategory, setQtyByCategory] = useState<Record<string, string>>({});
   const { data, isLoading } = useCurrentUser();
@@ -266,7 +288,7 @@ const user = data?.user ?? null;
 
   const { data: locationsData } = useListLocations(
     { clientId },
-    { query: { queryKey: ["locations", clientId], enabled: (isRigRate || isCatering) && !!clientId } }
+    { query: { queryKey: ["locations", clientId], enabled: !!clientId } }
   );
   const locations = Array.isArray(locationsData) 
     ? locationsData.filter((loc: any) => loc.active) 
@@ -450,8 +472,10 @@ const user = data?.user ?? null;
       const newWcc = await createMutation.mutateAsync({
         data: {
           ...values,
-          ...((isRigRate || isCatering) && selectedLocationId ? { locationId: selectedLocationId } : {}),
+          locationId: selectedLocationId,
+          ...wccCurrencyPayload(currencyValue),
           lineItems: stripInternalFields(values.lineItems),
+          ...(fromSeId && fromSe && !fromSe.se.wccId ? { fromSeId } : {}),
           totalUsd: totalUsd === "" ? null : totalUsd,
           totalNgn: totalNgn === "" ? null : totalNgn,
         },
@@ -529,6 +553,15 @@ const user = data?.user ?? null;
         toast({ title: "Line items required", description: "Add at least one valid line item before continuing.", variant: "destructive" });
         return;
       }
+      if (!selectedLocationId) {
+        toast({ title: "Location required", description: "Pick the location this WCC is for.", variant: "destructive" });
+        return;
+      }
+      const pct = Number(currencyValue.splitPercent) || 0;
+      if (currencyValue.splitEnabled && (pct <= 0 || pct >= 100)) {
+        toast({ title: "Check the split", description: "The split must be more than 0% and less than 100%.", variant: "destructive" });
+        return;
+      }
     }
     goNext();
   };
@@ -561,6 +594,15 @@ const user = data?.user ?? null;
         <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
           {step === 1 && (
             <div className="space-y-6">
+              {fromSe && !fromSe.se.wccId && (
+                <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm">
+                  Creating the WCC for SE <b className="font-mono">{fromSe.se.seNumber}</b>. Client and PO are filled in from the SE.
+                  {(["USD", "NGN"] as const).filter((c) => fromSe.se.balance[c].amount > 0).map((c) => (
+                    <span key={c}> SE amount: {c} {fromSe.se.balance[c].amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}.</span>
+                  ))}
+                  {" "}On save, this WCC is linked to the SE.
+                </div>
+              )}
               <Card>
                 <CardHeader><CardTitle>WCC Details</CardTitle></CardHeader>
                 <CardContent className="space-y-6">
@@ -742,6 +784,17 @@ const user = data?.user ?? null;
                   {selectedLocationId && locationDetail && isCatering && <div className="space-y-4">{selectedClient?.usesCateringBreakdown&&<CateringAnalysisCalculator locationLabel={locationDetail?.wccWellName||locationDetail?.name} onApply={handleCateringAnalysisApply}/>} {activeCateringPrices.length===0?<p className="text-sm text-muted-foreground">No active catering prices found.</p>:activeCateringPrices.map((price:any)=>{const qty=qtyByCategory[price.category]||"";const line=qty&&parseInt(qty,10)>0?computeCateringLine(price,parseInt(qty,10)):null;return <div key={price.category} className="rounded-xl border p-4 space-y-3"><div className="flex items-center justify-between gap-3"><span className="font-medium">{CATERING_LABELS[price.category]||price.category}</span><Input type="number" placeholder="Quantity" className="w-32" value={qty} onChange={e=>setQtyByCategory({...qtyByCategory,[price.category]:e.target.value})}/></div>{line&&<div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm"><div>Rate US$ <b>{line.rateUsd}</b></div><div>Rate NGN <b>{line.rateNgn}</b></div><div>Amount US$ <b>{line.amountUsd.toLocaleString()}</b></div><div>Amount NGN <b>{line.amountNgn.toLocaleString()}</b></div></div>}</div>})}</div>}
                 </>}
               </CardContent></Card>}
+
+              <WccCurrencyFields
+                locations={locations}
+                locationId={selectedLocationId}
+                onLocationChange={(id) => setSelectedLocationId(id)}
+                showLocationPicker={!isRigRate && !isCatering}
+                value={currencyValue}
+                onChange={setCurrencyValue}
+                totalUsd={Number(previewTotalUsd) || 0}
+                totalNgn={Number(previewTotalNgn) || 0}
+              />
 
               <div className="flex justify-between"><Button type="button" variant="outline" onClick={goBack}><ChevronLeft className="mr-2 h-4 w-4"/>Back</Button><Button type="button" onClick={validateAndNext}>Continue to Documents</Button></div>
             </div>

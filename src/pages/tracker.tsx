@@ -1,5 +1,7 @@
-// Offline tracker: upload the supervisor's Excel tracker, see it next to the app.
-// Invoice numbers on the tracker update the app (sent date, due date, payments).
+// Offline trackers: upload the supervisor's Excel trackers, see them next to the app.
+// Two separate trackers: the invoice tracker (all / outstanding invoices and payment analysis, USD and NGN)
+// and the WCC tracker (outstanding WCCs, per location or lump sum).
+// Invoice numbers on the invoice tracker update the app (sent date, due date, payments).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
@@ -13,6 +15,7 @@ import {
   type TrackerKind,
   type TrackerPreview,
   type TrackerRowView,
+  type TrackerType,
 } from "@/api-client";
 import { errorDialog } from "@/components/feedback";
 import { ClientMultiPicker } from "@/components/client-multi-picker";
@@ -75,6 +78,19 @@ function AppCell({ r }: { r: TrackerRowView }) {
   );
 }
 
+const TYPE_KEY = "tracker.type";
+const TYPE_TEXT: Record<TrackerType, { tab: string; upload: string; schedule: string }> = {
+  INVOICES: { tab: "Invoice tracker", upload: "Upload invoice tracker", schedule: "Download invoice schedule" },
+  WCC: { tab: "WCC tracker", upload: "Upload WCC tracker", schedule: "Download WCC schedule" },
+};
+function loadType(): TrackerType {
+  try {
+    return localStorage.getItem(TYPE_KEY) === "WCC" ? "WCC" : "INVOICES";
+  } catch {
+    return "INVOICES";
+  }
+}
+
 const PICK_KEY = "tracker.clientIds";
 function loadPick(): number[] {
   try {
@@ -94,8 +110,17 @@ export default function TrackerPage() {
       /* storage off: the pick just isn't remembered */
     }
   }, [clientIds]);
-  const { data, isLoading } = useTrackerRows(clientIds);
-  const schedule = useTrackerSchedule(clientIds);
+  const [trackerType, setTrackerType] = useState<TrackerType>(loadType);
+  useEffect(() => {
+    try {
+      localStorage.setItem(TYPE_KEY, trackerType);
+    } catch {
+      /* storage off */
+    }
+  }, [trackerType]);
+  const isWcc = trackerType === "WCC";
+  const { data, isLoading } = useTrackerRows(clientIds, trackerType);
+  const schedule = useTrackerSchedule(clientIds, trackerType);
   const preview = usePreviewTracker();
   const doImport = useImportTracker();
   const { toast } = useToast();
@@ -127,7 +152,7 @@ export default function TrackerPage() {
     if (!f) return;
     setFile(f);
     try {
-      setPlan(await preview.mutateAsync({ file: f, clientIds, addMissing }));
+      setPlan(await preview.mutateAsync({ file: f, clientIds, addMissing: !isWcc && addMissing, trackerType }));
     } catch (err) {
       errorDialog({ title: "Could not read the tracker", message: apiErrorMessage(err) });
     } finally {
@@ -138,11 +163,11 @@ export default function TrackerPage() {
   const runImport = async () => {
     if (!file) return;
     try {
-      const c = await doImport.mutateAsync({ file, clientIds, addMissing });
+      const c = await doImport.mutateAsync({ file, clientIds, addMissing: !isWcc && addMissing, trackerType });
       setPlan(null);
       toast({
-        title: `Tracker uploaded: ${c.rows} rows`,
-        description: `${c.added ? `${c.added} invoices added to the app. ` : ""}${c.sentDates} sent dates, ${c.dueDates} due dates, ${c.payments} payments added. ${c.notFound} invoice numbers not in the app.${c.otherClient ? ` ${c.otherClient} belong to another client and were skipped.` : ""}`,
+        title: `${TYPE_TEXT[trackerType].tab} uploaded: ${c.rows} rows`,
+        description: isWcc ? undefined : `${c.added ? `${c.added} invoices added to the app. ` : ""}${c.sentDates} sent dates, ${c.dueDates} due dates, ${c.payments} payments added.${c.unpaid ? ` ${c.unpaid} marked unpaid (outstanding on the tracker, no payment advice).` : ""} ${c.notFound} invoice numbers not in the app.${c.otherClient ? ` ${c.otherClient} belong to another client and were skipped.` : ""}`,
       });
     } catch (err) {
       errorDialog({ title: "Tracker not uploaded", message: apiErrorMessage(err) });
@@ -156,21 +181,23 @@ export default function TrackerPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Offline tracker</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Offline trackers</h1>
           <p className="text-sm text-muted-foreground">
             {!clientIds.length
               ? "Pick who the tracker is for, then upload it."
               : data?.lastImport
                 ? `Last upload: ${data.lastImport.filename}, ${new Date(data.lastImport.at).toLocaleString()}`
-                : "No tracker uploaded for this client yet."}
+                : `No ${TYPE_TEXT[trackerType].tab.toLowerCase()} uploaded for this client yet.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ClientMultiPicker value={clientIds} onChange={setClientIds} placeholder="Tracker for (client)" />
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={addMissing} onCheckedChange={(v) => setAddMissing(v === true)} />
-            Add invoices the app doesn't have
-          </label>
+          {!isWcc && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={addMissing} onCheckedChange={(v) => setAddMissing(v === true)} />
+              Add invoices the app doesn't have
+            </label>
+          )}
           <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
           <Button
             onClick={() =>
@@ -181,28 +208,37 @@ export default function TrackerPage() {
             disabled={preview.isPending}
           >
             {preview.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
-            Upload tracker
+            {TYPE_TEXT[trackerType].upload}
           </Button>
         </div>
       </div>
+
+      <Tabs value={trackerType} onValueChange={(v) => { setTrackerType(v as TrackerType); setPlan(null); }}>
+        <TabsList>
+          <TabsTrigger value="INVOICES">{TYPE_TEXT.INVOICES.tab}</TabsTrigger>
+          <TabsTrigger value="WCC">{TYPE_TEXT.WCC.tab}</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {clientIds.length > 0 && (
         <div className="rounded-2xl border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="font-medium">Schedule</p>
+              <p className="font-medium">{isWcc ? "WCC schedule" : "Invoice schedule"}</p>
               <p className="text-xs text-muted-foreground">
-                The last uploaded tracker, brought up to date from the app. App rows are green in the Excel file.
+                {isWcc
+                  ? "Outstanding WCCs from the last WCC tracker, brought up to date from the app: one sheet per location, or one lump sum, like the tracker. App rows are green."
+                  : "The last invoice tracker, brought up to date from the app, with separate USD and NGN sheets. App rows are green."}
               </p>
             </div>
             <Button asChild disabled={!schedule.data}>
-              <a href={trackerScheduleUrl(clientIds)}><Download className="mr-2 h-4 w-4" />Download schedule</a>
+              <a href={trackerScheduleUrl(clientIds, trackerType)}><Download className="mr-2 h-4 w-4" />{TYPE_TEXT[trackerType].schedule}</a>
             </Button>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {schedule.isLoading && <Skeleton className="col-span-full h-14" />}
             {schedule.data?.sheets.map((sh) => (
-              <div key={sh.kind} className="rounded-xl bg-muted/40 p-3">
+              <div key={sh.label} className="rounded-xl bg-muted/40 p-3">
                 <p className="text-xs text-muted-foreground">{sh.label}</p>
                 <p className="text-lg font-semibold">{sh.rows}</p>
                 <p className="text-[11px] text-muted-foreground">{sh.fromApp} from the app</p>
@@ -217,7 +253,7 @@ export default function TrackerPage() {
       ) : kinds.length === 0 ? (
         <div className="rounded-2xl border border-dashed p-10 text-center text-muted-foreground">
           <FileSpreadsheet className="mx-auto mb-2 h-8 w-8" />
-          No tracker uploaded yet.
+          No {TYPE_TEXT[trackerType].tab.toLowerCase()} uploaded yet.
         </div>
       ) : (
         <>
@@ -293,8 +329,9 @@ export default function TrackerPage() {
           <DialogHeader>
             <DialogTitle>Upload {file?.name}?</DialogTitle>
             <DialogDescription>
-              This is what the upload will do. The earlier tracker for the same client is replaced. The app only fills in
-              missing dates and adds a payment where none is recorded yet.
+              {isWcc
+                ? "The earlier WCC tracker for the same client is replaced. The invoice tracker is not touched."
+                : "The earlier invoice tracker for the same client is replaced (the WCC tracker is not touched). The app fills in missing dates, adds a payment where none is recorded, and marks unpaid any invoice that is outstanding on the tracker but paid in the app without a payment advice."}
             </DialogDescription>
           </DialogHeader>
           {plan && (
@@ -308,6 +345,27 @@ export default function TrackerPage() {
                   </div>
                 ))}
               </div>
+              {!!plan.skipped?.length && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
+                  Not uploaded here (they belong to the {isWcc ? "invoice" : "WCC"} tracker): {plan.skipped.join(", ")}.
+                  Upload them on the {isWcc ? "Invoice tracker" : "WCC tracker"} tab.
+                </div>
+              )}
+              {!!plan.unpaid && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800">
+                  {plan.unpaid} invoice{plan.unpaid === 1 ? " is" : "s are"} paid in the app but outstanding on the tracker, with no
+                  payment advice. They will be marked unpaid and their payment records removed (listed under changes below).
+                </div>
+              )}
+              {!!plan.keptPaid?.length && (
+                <div>
+                  <p className="font-medium">{plan.keptPaid.length} left as paid</p>
+                  <p className="text-xs text-muted-foreground">Outstanding on the tracker, but the app has a payment advice or a bank receipt for them.</p>
+                  <ul className="max-h-32 overflow-y-auto list-disc pl-5 text-muted-foreground">
+                    {plan.keptPaid.slice(0, 100).map((n) => <li key={n}>{n}</li>)}
+                  </ul>
+                </div>
+              )}
               {plan.added > 0 && (
                 <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-800">
                   {plan.added} invoice{plan.added === 1 ? "" : "s"} on the tracker will be added to the app. They are marked

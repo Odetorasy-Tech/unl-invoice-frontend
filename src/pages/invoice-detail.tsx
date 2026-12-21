@@ -663,9 +663,7 @@ export default function InvoiceDetail() {
               </DetailCard>
             )}
 
-            {!(invoice as any).isProforma && (
-              <SapChoicesCard docType="INVOICE" id={Number(id)} posted={!!invoice.posted} />
-            )}
+            <SapChoicesCard docType="INVOICE" id={Number(id)} posted={!!invoice.posted} />
 
             <SupportingDocuments
               documents={documents as SupportingDoc[]}

@@ -1,5 +1,6 @@
 // generateInvoicePdf.ts
 import jsPDF from "jspdf";
+import { embedFonts } from "@/lib/pdf-fonts";
 import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
 import { spellCurrency } from "@/lib/words";
@@ -107,6 +108,7 @@ export async function generateInvoicePdfBytes(
     format: "a4",
     compress: true,
   });
+  await embedFonts(doc);
 
   const pageWidth = PAGE_WIDTH;
   const marginX = MARGIN_X;
@@ -439,7 +441,7 @@ export async function generateInvoicePdfBytes(
   }
 
   // ── Signature (moves to a new page if it would hit the footer) ──
-  y = ensureSpace(doc, y, 48, layout);
+  y = ensureSpace(doc, y, 30, layout); // gap + "For: ..." + signature + name + position, about 30 mm
   y += 8;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);

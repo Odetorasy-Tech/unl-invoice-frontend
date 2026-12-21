@@ -421,11 +421,14 @@ export function useDeleteSapProduct() {
 // ── SAP choices saved on one invoice: one sales unit, a product per line ──
 export type InvoiceSapChoices = {
   plan: SapPreview["files"][number];
+  /** saved on the invoice; "" = use the default */
   salesUnit: string;
   markupProduct?: string;
   hasMarkup?: boolean;
-  lines?: { serialNo: number; description: string; amount: number | null; sapProduct: string }[];
+  lines?: { serialNo: number; description: string; amount: number | null; sapProduct: string; defaultProduct: string }[];
   product?: string; // location invoice
+  /** what is used when nothing is picked */
+  defaults?: { salesUnit: string; markupProduct?: string; product?: string };
 };
 
 const sapChoicesUrl = (docType: PostingDocType, id: number) =>

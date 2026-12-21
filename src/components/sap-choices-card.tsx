@@ -1,5 +1,6 @@
-// SAP posting box on an invoice: one sales unit for the whole invoice, and the SAP product of each
-// line (or of the location invoice). Blank = automatic (the client / location defaults), shown pre-filled.
+// SAP posting box on every invoice and location invoice: one sales unit for the whole invoice and the
+// SAP product of each line. Every box starts on the default (client / location settings); change any of
+// them here. Picking the default again goes back to following the settings.
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Landmark, Loader2 } from "lucide-react";
 import {
@@ -17,7 +18,51 @@ import { DetailCard } from "@/components/detail-ui";
 import { errorDialog } from "@/components/feedback";
 import { useToast } from "@/hooks/use-toast";
 
-const AUTO = "__auto__";
+const NONE = "__none__";
+
+type Option = { code: string; name: string };
+
+/** A select that shows the default as chosen until something else is picked. "" = the default. */
+function ChoiceSelect({
+  value,
+  fallback,
+  options,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  fallback: string;
+  options: Option[];
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  const shown = value || fallback;
+  const list = useMemo(() => {
+    const out = [...options];
+    // the default and the current pick are always listed, even if outside the filtered list
+    for (const code of [fallback, value]) {
+      if (code && !out.some((o) => o.code === code)) out.unshift({ code, name: "" });
+    }
+    return out;
+  }, [options, fallback, value]);
+  return (
+    <Select value={shown || NONE} onValueChange={(v) => onChange(v === NONE || v === fallback ? "" : v)} disabled={disabled}>
+      <SelectTrigger className="h-8 text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {!fallback && <SelectItem value={NONE}>Not set: pick one</SelectItem>}
+        {list.map((o) => (
+          <SelectItem key={o.code} value={o.code}>
+            {o.code}
+            {o.name ? ` — ${o.name}` : ""}
+            {o.code === fallback ? " (default)" : ""}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 export function SapChoicesCard({ docType, id, posted }: { docType: PostingDocType; id: number; posted?: boolean }) {
   const { toast } = useToast();
@@ -28,7 +73,6 @@ export function SapChoicesCard({ docType, id, posted }: { docType: PostingDocTyp
   const [unit, setUnit] = useState("");
   const [markup, setMarkup] = useState("");
   const [lineProducts, setLineProducts] = useState<string[]>([]);
-  const [product, setProduct] = useState("");
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
@@ -36,16 +80,17 @@ export function SapChoicesCard({ docType, id, posted }: { docType: PostingDocTyp
     setUnit(data.salesUnit || "");
     setMarkup(data.markupProduct || "");
     setLineProducts((data.lines ?? []).map((l) => l.sapProduct || ""));
-    setProduct(data.product || "");
     setDirty(false);
   }, [data]);
 
-  const units = (catalog?.salesUnits ?? []).filter((u) => u.active);
-  const autoOrder = data?.plan.salesOrder;
-  const autoUnit = autoOrder?.salesUnit || "";
-  const effectiveUnit = unit || autoUnit;
-  const products = useMemo(
-    () => (catalog?.products ?? []).filter((p) => p.active && (!effectiveUnit || p.salesUnitCode === effectiveUnit)),
+  const units: Option[] = (catalog?.salesUnits ?? []).filter((u) => u.active).map((u) => ({ code: u.code, name: u.name }));
+  const defaultUnit = data?.defaults?.salesUnit || "";
+  const effectiveUnit = unit || defaultUnit;
+  const products: Option[] = useMemo(
+    () =>
+      (catalog?.products ?? [])
+        .filter((p) => p.active && (!effectiveUnit || p.salesUnitCode === effectiveUnit))
+        .map((p) => ({ code: p.code, name: p.name })),
     [catalog, effectiveUnit],
   );
 
@@ -62,7 +107,7 @@ export function SapChoicesCard({ docType, id, posted }: { docType: PostingDocTyp
       const body =
         docType === "INVOICE"
           ? { salesUnit: unit || null, markupProduct: markup || null, lineProducts: lineProducts.map((p) => p || null) }
-          : { salesUnit: unit || null, product: product || null };
+          : { salesUnit: unit || null, lineProducts: lineProducts.map((p) => p || null) };
       const res = await save.mutateAsync(body);
       setDirty(false);
       toast({
@@ -74,37 +119,15 @@ export function SapChoicesCard({ docType, id, posted }: { docType: PostingDocTyp
     }
   };
 
-  const productSelect = (value: string, onChange: (v: string) => void, placeholder: string) => (
-    <Select
-      value={value || AUTO}
-      onValueChange={(v) => {
-        onChange(v === AUTO ? "" : v);
-        setDirty(true);
-      }}
-      disabled={posted}
-    >
-      <SelectTrigger className="h-8 text-xs">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={AUTO}>{placeholder}</SelectItem>
-        {products.map((p) => (
-          <SelectItem key={p.code} value={p.code}>
-            {p.code} — {p.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-
   const problems = data.plan.problems;
-  const autoProducts = autoOrder?.items.map((i) => i.productId).join(" + ");
+  const order = data.plan.salesOrder;
+  const lines = data.lines ?? [];
 
   return (
     <DetailCard
       title="SAP posting"
       icon={<Landmark className="h-4 w-4 text-muted-foreground" />}
-      description="One sales unit for the whole invoice. Leave a box on Automatic to use the client's or location's defaults."
+      description="One sales unit for the whole invoice and a product for each line. They start on the defaults; change any of them here."
     >
       <div className="space-y-4">
         <div
@@ -114,58 +137,60 @@ export function SapChoicesCard({ docType, id, posted }: { docType: PostingDocTyp
           <span>
             {problems.length
               ? problems.join("; ")
-              : `Will post as ${autoOrder?.salesUnit} · ${autoProducts}${posted ? " (already in SAP)" : ""}`}
+              : `Will post as ${order?.salesUnit} · ${order?.items.map((i) => i.productId).join(" + ")}${posted ? " (already in SAP)" : ""}`}
           </span>
         </div>
 
         <div className="space-y-1">
           <Label className="text-xs">Sales unit</Label>
-          <Select
-            value={unit || AUTO}
-            onValueChange={(v) => {
-              setUnit(v === AUTO ? "" : v);
+          <ChoiceSelect
+            value={unit}
+            fallback={defaultUnit}
+            options={units}
+            onChange={(v) => {
+              setUnit(v);
               setDirty(true);
             }}
             disabled={posted}
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={AUTO}>Automatic{autoUnit && !unit ? ` (${autoUnit})` : ""}</SelectItem>
-              {units.map((u) => (
-                <SelectItem key={u.code} value={u.code}>
-                  {u.code} — {u.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         </div>
 
-        {docType === "INVOICE" ? (
-          <div className="space-y-2">
-            <Label className="text-xs">Product per line</Label>
-            {(data.lines ?? []).map((l, i) => (
-              <div key={i} className="space-y-1">
-                <p className="truncate text-xs text-muted-foreground" title={l.description}>
-                  {l.serialNo}. {l.description}
-                </p>
-                {productSelect(lineProducts[i] ?? "", (v) => setLineProducts((arr) => arr.map((x, n) => (n === i ? v : x))), "Automatic")}
-              </div>
-            ))}
-            {data.hasMarkup && (
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">Service charge (mark-up)</p>
-                {productSelect(markup, setMarkup, "Automatic (client's mark-up product)")}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-1">
-            <Label className="text-xs">Product</Label>
-            {productSelect(product, setProduct, "Automatic (location default)")}
-          </div>
-        )}
+        <div className="space-y-2">
+          <Label className="text-xs">Product per line</Label>
+          {lines.length === 0 && <p className="text-xs text-muted-foreground">This invoice has no lines.</p>}
+          {lines.map((l, i) => (
+            <div key={i} className="space-y-1">
+              <p className="truncate text-xs text-muted-foreground" title={l.description}>
+                {l.serialNo}. {l.description}
+              </p>
+              <ChoiceSelect
+                value={lineProducts[i] ?? ""}
+                fallback={l.defaultProduct}
+                options={products}
+                onChange={(v) => {
+                  setLineProducts((arr) => arr.map((x, n) => (n === i ? v : x)));
+                  setDirty(true);
+                }}
+                disabled={posted}
+              />
+            </div>
+          ))}
+          {docType === "INVOICE" && data.hasMarkup && (
+            <div className="space-y-1">
+              <p className="text-xs text-muted-foreground">Service charge (mark-up)</p>
+              <ChoiceSelect
+                value={markup}
+                fallback={data.defaults?.markupProduct || ""}
+                options={products}
+                onChange={(v) => {
+                  setMarkup(v);
+                  setDirty(true);
+                }}
+                disabled={posted}
+              />
+            </div>
+          )}
+        </div>
 
         {!posted && (
           <Button size="sm" className="w-full" onClick={onSave} disabled={!dirty || save.isPending}>

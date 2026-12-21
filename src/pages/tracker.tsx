@@ -30,7 +30,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 
-const KIND_ORDER: TrackerKind[] = ["OUT_INV", "PAID", "BH_OUT", "BH_PAID", "SENT_INV", "OUT_WCC", "SENT_WCC"];
+const KIND_ORDER: TrackerKind[] = ["OUT_INV", "PAID", "BH_OUT", "BH_PAID", "BH_ALL", "SENT_INV", "OUT_WCC", "SENT_WCC"];
 
 const fmt = (v: unknown) => {
   if (v === null || v === undefined || v === "") return "—";
@@ -47,7 +47,8 @@ const COLUMNS: Record<TrackerKind, [string, string][]> = {
   SENT_WCC: [["valueNgn", "Value NGN"], ["valueUsd", "Value USD"], ["pfiNumber", "PFI number"], ["submittedDate", "WCC submitted"], ["poReceivedDate", "PO received"], ["days", "Days"]],
   PAID: [["invoicedNgn", "Invoiced NGN"], ["invoicedUsd", "Invoiced USD"], ["netNgn", "Receivable NGN"], ["netUsd", "Receivable USD"], ["submittedDate", "Submitted"], ["status", "Status"], ["paymentAdvice", "Payment advice"], ["paymentDate", "Paid on"]],
   BH_OUT: [["gross", "Gross"], ["net", "Net receivable"], ["submittedDate", "Submitted"], ["expectedDate", "Expected payment"], ["paymentDate", "Paid on"], ["bank", "Bank"], ["remark", "Remark"]],
-  BH_PAID: [["gross", "Gross"], ["wht", "WHT"], ["net", "Net receivable"], ["paymentDate", "Paid on"], ["bank", "Bank"]],
+  BH_PAID: [["gross", "Gross"], ["wht", "WHT"], ["net", "Net receivable"], ["paymentDate", "Paid on"], ["bank", "Bank"], ["paymentRef", "Reference"]],
+  BH_ALL: [["invoiceAmount", "Amount"], ["gross", "Gross"], ["submittedDate", "Submitted"], ["remark", "Remark"]],
 };
 
 /** Where the offline tracker and the app disagree. */

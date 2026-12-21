@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { embedFonts } from "@/lib/pdf-fonts";
 import autoTable from "jspdf-autotable";
 import type { Client } from "@/api-client";
 
@@ -35,6 +36,7 @@ export async function generateWccPdfBlob(
     unit: "mm",
     format: "letter",
   });
+  await embedFonts(doc);
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageCenterX = pageWidth / 2;

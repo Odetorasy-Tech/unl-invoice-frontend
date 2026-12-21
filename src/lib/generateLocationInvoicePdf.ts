@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { embedFonts } from "@/lib/pdf-fonts";
 import autoTable from "jspdf-autotable";
 import { format } from "date-fns";
 import { spellCurrency } from "@/lib/words";
@@ -66,6 +67,7 @@ export async function generateLocationInvoicePdfBytes(
 ): Promise<ArrayBuffer> {
   const layout = DEFAULT_LAYOUT;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+  await embedFonts(doc);
   const pageWidth = PAGE_WIDTH;
   const marginX = MARGIN_X;
   let y = 15;

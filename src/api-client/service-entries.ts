@@ -242,7 +242,7 @@ export function findDuplicateInvoices(p: {
 
 // ── Offline tracker upload ──────────────────────────────────────────────
 
-export type TrackerKind = "OUT_INV" | "SENT_INV" | "OUT_WCC" | "SENT_WCC" | "PAID" | "BH_OUT" | "BH_PAID";
+export type TrackerKind = "OUT_INV" | "SENT_INV" | "OUT_WCC" | "SENT_WCC" | "PAID" | "BH_OUT" | "BH_PAID" | "BH_ALL";
 
 export type TrackerPreview = {
   sheets: { sheet: string; kind: TrackerKind; label: string; rows: number }[];

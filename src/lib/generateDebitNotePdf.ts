@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { embedFonts } from "@/lib/pdf-fonts";
 import autoTable from "jspdf-autotable";
 import { spellCurrency } from "@/lib/words"; // Assuming this exists in your project
 import { drawPreparedBy } from "@/lib/prepared-by";
@@ -46,6 +47,7 @@ export async function generateDebitNotePdfBlob(
     format: "a4",
     compress: true,
   });
+  await embedFonts(doc);
 
   const pageWidth = PAGE_WIDTH;
   const marginX = MARGIN_X;

@@ -59,8 +59,9 @@ export function SeDialog({
   const [form, setForm] = useState<Form>({
     seNumber: "", clientId: "", wccId: "", poNumber: "", amountUsd: "", amountNgn: "", seDate: "", notes: "",
   });
-  // an invoiced SE moved to another WCC: a correction, with a reason kept in its history
-  const correcting = !!entry?.wccId && String(entry.wccId) !== form.wccId && ((entry as any).invoices?.length ?? 0) > 0;
+  // an SE moved off the WCC it was linked to: a correction, with a reason kept in its history
+  // (the server insists on one when the SE is already invoiced)
+  const correcting = !!entry?.wccId && String(entry.wccId) !== form.wccId;
 
   useEffect(() => {
     setReason("");
@@ -98,7 +99,7 @@ export function SeDialog({
       }
     }
     if (correcting && !reason.trim()) {
-      errorDialog({ title: "Say why", message: "This SE is already invoiced. Say why its WCC link was wrong before moving it." });
+      errorDialog({ title: "Say why", message: "Type in the yellow box why this SE's WCC link was wrong, then save again." });
       return;
     }
     try {
@@ -188,8 +189,8 @@ export function SeDialog({
             {correcting && (
               <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-2">
                 <p className="text-xs text-amber-800">
-                  This SE is already invoiced. Moving it corrects a wrong link: say why. It is kept in the SE's history.
-                  Needs an approver or admin.
+                  You are moving this SE off its WCC. Say why the link was wrong: it is kept in the SE's history.
+                  If the SE is already invoiced, only an approver or admin can do this.
                 </p>
                 <Input placeholder="For example: linked to the wrong WCC by mistake" value={reason} onChange={(e) => setReason(e.target.value)} />
               </div>

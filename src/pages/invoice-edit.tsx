@@ -249,21 +249,33 @@ export default function InvoiceEditPage() {
   const paymentMode = form.watch("paymentMode");
 
   // Each client can have a default bank account per currency (Settings → Clients).
-  // When it has one, that account is used and the picker is locked (greyed out);
-  // to use another account, change the client's default in Settings → Clients.
+  // When it has one, that account is filled in to start with;
+  // the client's default account fills the box; another one can be picked for this invoice.
   const watchedClientIdForBank = form.watch("clientId");
   const defaultBankFor = (currency: "NGN" | "USD") =>
     clientDefaultBank(clients.find((c) => c.id === Number(watchedClientIdForBank)), currency);
   const watchedSplitsForBank = form.watch("splits") || [];
+  const bankKeysRef = useRef<Record<string, string>>({});
   useEffect(() => {
+    // the client's default fills the box only when it is empty, or when the client or currency changes;
+    // a different account picked by hand is kept
+    const key = (cur: string, i = -1) => `${watchedClientIdForBank}|${cur}|${i}`;
+    const seen = bankKeysRef.current;
     if (form.getValues("paymentMode") === "single") {
       const def = defaultBankFor(watchedCurrency);
-      if (def && Number(form.getValues("bankAccountId") || 0) !== def) form.setValue("bankAccountId", def, { shouldDirty: true });
+      const k = key(watchedCurrency);
+      const changed = seen.single !== undefined && seen.single !== k;
+      seen.single = k;
+      if (def && (!form.getValues("bankAccountId") || changed)) form.setValue("bankAccountId", def, { shouldDirty: true });
       return;
     }
     (form.getValues("splits") || []).forEach((row: { payableIn?: string; bankAccountId?: number }, i: number) => {
-      const def = defaultBankFor((row?.payableIn || "NGN") as "NGN" | "USD");
-      if (def && Number(row?.bankAccountId || 0) !== def) form.setValue(`splits.${i}.bankAccountId` as any, def as any, { shouldDirty: true });
+      const cur = (row?.payableIn || "NGN") as "NGN" | "USD";
+      const def = defaultBankFor(cur);
+      const k = key(cur, i);
+      const changed = seen[`split${i}`] !== undefined && seen[`split${i}`] !== k;
+      seen[`split${i}`] = k;
+      if (def && (!row?.bankAccountId || changed)) form.setValue(`splits.${i}.bankAccountId` as any, def as any, { shouldDirty: true });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchedClientIdForBank, watchedCurrency, clients.length, allBankAccounts.length, paymentMode, JSON.stringify(watchedSplitsForBank.map((r: { payableIn?: string; bankAccountId?: number }) => [r?.payableIn, r?.bankAccountId]))]);
@@ -873,7 +885,7 @@ export default function InvoiceEditPage() {
                 <FormField control={form.control} name="bankAccountId" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Bank Account</FormLabel>
-                    <Select disabled={!!defaultBankFor(watchedCurrency)} onValueChange={(v) => field.onChange(Number(v))} value={field.value ? String(field.value) : ""}>
+                    <Select onValueChange={(v) => field.onChange(Number(v))} value={field.value ? String(field.value) : ""}>
                       <FormControl>
                         <SelectTrigger className="disabled:opacity-60"><SelectValue placeholder={singleBankOptions.length ? `Select a ${watchedCurrency} account` : `No ${watchedCurrency} bank account configured`} /></SelectTrigger>
                       </FormControl>
@@ -886,7 +898,7 @@ export default function InvoiceEditPage() {
                       </SelectContent>
                     </Select>
                     {defaultBankFor(watchedCurrency) ? (
-                      <p className="text-xs text-muted-foreground">This client's default {watchedCurrency} account is used. To change it, edit the client in Settings → Clients.</p>
+                      <p className="text-xs text-muted-foreground">Starts on this client's default {watchedCurrency} account. Pick another one for this invoice if needed.</p>
                     ) : null}
                     <p className="text-xs text-muted-foreground">Showing active {watchedCurrency} accounts{selectedBankId ? " plus the account currently on this invoice" : ""}.</p>
                     <FormMessage />
@@ -921,7 +933,7 @@ export default function InvoiceEditPage() {
                           <FormField control={form.control} name={`splits.${index}.bankAccountId`} render={({ field: f }) => (
                             <FormItem>
                               <FormLabel className="text-xs">Bank Account{defaultBankFor(rowPayableIn as "NGN" | "USD") ? " (client default)" : ""}</FormLabel>
-                              <Select disabled={!!defaultBankFor(rowPayableIn as "NGN" | "USD")} onValueChange={(v) => f.onChange(Number(v))} value={f.value ? String(f.value) : ""}>
+                              <Select onValueChange={(v) => f.onChange(Number(v))} value={f.value ? String(f.value) : ""}>
                                 <FormControl><SelectTrigger className="disabled:opacity-60"><SelectValue placeholder="Select account" /></SelectTrigger></FormControl>
                                 <SelectContent>{rowAccounts.map((a) => (<SelectItem key={a.id} value={String(a.id)}>{a.bankName} — {a.accountNumber}</SelectItem>))}</SelectContent>
                               </Select>

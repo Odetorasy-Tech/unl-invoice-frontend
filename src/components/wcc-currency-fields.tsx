@@ -1,5 +1,6 @@
 // Location + currency split of a WCC: the value is in one currency; part of it can be paid in the other
-// at the location's exchange rate (naira per dollar). Same maths as the server.
+// at an exchange rate (naira per dollar). The rate starts on the location's (default) and can be changed
+// for this WCC. Same maths as the server.
 import { useLocationExchangeRate, splitAmounts } from "@/api-client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -10,6 +11,8 @@ export type WccCurrencyValue = {
   valueCurrency: "USD" | "NGN";
   splitEnabled: boolean;
   splitPercent: string;
+  /** a rate typed for this WCC; "" = use the default (saved or location rate) */
+  rateOverride?: string;
 };
 
 const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -45,8 +48,10 @@ export function WccCurrencyFields({
   const { data: locRate } = useLocationExchangeRate(locationId);
   const other = value.valueCurrency === "USD" ? "NGN" : "USD";
   const pct = Number(value.splitPercent) || 0;
-  const rate = savedRate && !useCurrentRate ? savedRate : locRate?.rate ?? null;
-  const rateDate = savedRate && !useCurrentRate ? savedRateDate : locRate?.date;
+  const defaultRate = savedRate && !useCurrentRate ? savedRate : locRate?.rate ?? null;
+  const typed = Number(value.rateOverride) || 0;
+  const rate = typed > 0 ? typed : defaultRate;
+  const rateDate = typed > 0 ? null : savedRate && !useCurrentRate ? savedRateDate : locRate?.date;
   const base = value.valueCurrency === "USD" ? totalUsd : totalNgn;
   const amounts = splitAmounts(base, value.valueCurrency, value.splitEnabled ? pct : 0, rate);
   const badPct = value.splitEnabled && (pct <= 0 || pct >= 100);
@@ -100,18 +105,36 @@ export function WccCurrencyFields({
         <div className="space-y-2 rounded-lg bg-muted/40 p-3 text-sm">
           {!locationId ? (
             <p className="text-amber-700">Pick the location: its exchange rate is used.</p>
-          ) : rate ? (
-            <p className="text-muted-foreground">
-              Rate ₦{money(rate)} per $1{rateDate ? ` (from ${rateDate})` : ""}
-              {savedRate && onUseCurrentRate && locRate?.rate && locRate.rate !== savedRate && (
-                <label className="ml-2 inline-flex items-center gap-1 text-xs">
+          ) : (
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Label className="text-xs">Rate (₦ per $1)</Label>
+                <Input
+                  type="number" step="0.0001" min={0} className="h-8 w-36"
+                  placeholder={defaultRate ? String(defaultRate) : "Type the rate"}
+                  value={value.rateOverride ?? ""}
+                  onChange={(e) => onChange({ ...value, rateOverride: e.target.value })}
+                />
+                {typed > 0 && defaultRate && (
+                  <button type="button" className="text-xs text-primary underline" onClick={() => onChange({ ...value, rateOverride: "" })}>
+                    back to default (₦{money(defaultRate)})
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {typed > 0
+                  ? "This rate is used for this WCC only."
+                  : defaultRate
+                    ? `Default: ₦${money(defaultRate)}${rateDate ? ` (from ${rateDate})` : ""}. Leave empty to use it, or type another rate for this WCC.`
+                    : "This location has no rate yet: type one for this WCC, or set it in Settings → Locations."}
+              </p>
+              {!typed && savedRate && onUseCurrentRate && locRate?.rate && locRate.rate !== savedRate && (
+                <label className="inline-flex items-center gap-1 text-xs">
                   <Checkbox checked={!!useCurrentRate} onCheckedChange={(v) => onUseCurrentRate(v === true)} />
                   use the location's current rate (₦{money(locRate.rate)})
                 </label>
               )}
-            </p>
-          ) : (
-            <p className="text-amber-700">This location has no exchange rate yet. Set it in Settings → Locations.</p>
+            </div>
           )}
           {badPct && <p className="text-destructive">The split must be more than 0% and less than 100%.</p>}
           <div className="grid grid-cols-2 gap-2">
@@ -133,10 +156,12 @@ export function WccCurrencyFields({
 /** For saving: what the API expects. */
 export function wccCurrencyPayload(v: WccCurrencyValue) {
   const pct = Number(v.splitPercent) || 0;
+  const rate = Number(v.rateOverride) || 0;
   return {
     valueCurrency: v.valueCurrency,
     splitEnabled: v.splitEnabled && pct > 0,
     splitPercent: v.splitEnabled && pct > 0 ? pct : null,
+    ...(v.splitEnabled && rate > 0 ? { fxRateOverride: rate } : {}),
   };
 }
 

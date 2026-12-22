@@ -101,6 +101,12 @@ function computeNextSeq(prefix: string, Invoices: any[], locInvoices: any[], off
   return allocateInvoiceNumbers(prefix, numbers, offset + 1)[offset].slice(prefix.length);
 }
 
+/** "" = follow the client's default (null); otherwise the invoice's own terms in days. */
+function termsPayload(v: string | null | undefined): number | null {
+  const t = String(v ?? "").trim();
+  return t === "" ? null : Math.max(0, Math.round(Number(t)) || 0);
+}
+
 const invoiceSchema = z.object({
   uiMonth: z.string().min(1, "Select month"),
   uiYear: z.string().min(4, "Enter year").max(4),
@@ -117,6 +123,7 @@ const invoiceSchema = z.object({
   rigWellName: z.string().optional(),
   period: z.string().min(1, "Required"),
   contractNo: z.string().optional().nullable(),
+  paymentTermsDays: z.string().optional().nullable(),
   preparedBy: z.string().optional().nullable(),
   currency: z.enum(["NGN", "USD"]),
   markupPercent: z.number(),
@@ -177,6 +184,7 @@ export default function InvoiceCreatePage() {
       rigWellName: "",
       period: "",
       contractNo: "",
+      paymentTermsDays: "",
       preparedBy: "",
       currency: "NGN",
       markupPercent: 10,
@@ -374,6 +382,7 @@ export default function InvoiceCreatePage() {
   // When it has one, that account is filled in to start with;
   // the client's default account fills the box; another one can be picked for this invoice.
   const watchedClientIdForBank = form.watch("clientId");
+  const clientTermsDefault = (clients.find((c) => c.id === Number(watchedClientIdForBank)) as any)?.paymentTermsDays ?? null;
   const defaultBankFor = (currency: "NGN" | "USD") =>
     clientDefaultBank(clients.find((c) => c.id === Number(watchedClientIdForBank)), currency);
   const watchedSplitsForBank = form.watch("splits") || [];
@@ -462,6 +471,7 @@ export default function InvoiceCreatePage() {
       ...apiData,
       ...(isProforma ? ({ isProforma: true } as any) : { bankAccountId }),
       ...(splits && !isProforma ? { splits } : {}),
+      ...({ paymentTermsDays: termsPayload(apiData.paymentTermsDays) } as any),
       rigWellName: apiData.rigWellName ?? "",
       markupPercent: apiData.markupPercent,
       ...({ markupAmount: apiData.markupAmount ?? null } as any),
@@ -843,6 +853,19 @@ savedIdRef.current = targetId;
                   <FormItem>
                     <FormLabel>Contract No (Optional)</FormLabel>
                     <FormControl><Input placeholder="" {...field} value={field.value || ""} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+
+                <FormField control={form.control} name="paymentTermsDays" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Payment terms (days)</FormLabel>
+                    <FormControl>
+                      <Input type="number" min={0} placeholder={clientTermsDefault != null ? String(clientTermsDefault) : ""} {...field} value={field.value ?? ""} />
+                    </FormControl>
+                    <p className="text-xs text-muted-foreground">
+                      {clientTermsDefault != null ? `Default: ${clientTermsDefault} days (client setting). ` : ""}Leave empty to use the default, or type this invoice's own terms. Due date = sent date (or invoice date) + these days.
+                    </p>
                     <FormMessage />
                   </FormItem>
                 )} />

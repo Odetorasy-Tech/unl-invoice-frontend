@@ -166,6 +166,7 @@ export default function LocationInvoiceEditPage() {
   const [invoiceDate, setInvoiceDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [seNumber, setSeNumber] = useState("");
+  const [paymentTermsDays, setPaymentTermsDays] = useState("");
   const [poNumber, setPoNumber] = useState("");
   const [preparedBy, setPreparedBy] = useState("");
   const [rateInputs, setRateInputs] = useState<Record<number, { hoursWorked: string; billableDays: string }>>({});
@@ -225,6 +226,7 @@ export default function LocationInvoiceEditPage() {
     setInvoiceNumber(existingInvoice.invoiceNumber || "");
     setSeNumber(existingInvoice.seNumber || "");
     setPoNumber(existingInvoice.poNumber || "");
+    setPaymentTermsDays((existingInvoice as any).paymentTermsDays != null ? String((existingInvoice as any).paymentTermsDays) : "");
     setPreparedBy(existingInvoice.preparedBy || "");
 
     const qtyMap: Record<string, string> = {};
@@ -408,6 +410,7 @@ export default function LocationInvoiceEditPage() {
         seNumber: seNumber.trim() ? seNumber.trim() : undefined,
         poNumber: poNumber.trim() ? poNumber.trim() : undefined,
         ...preparedByPayload(preparedBy, existingInvoice?.preparedBy, true),
+        paymentTermsDays: paymentTermsDays.trim() === "" ? null : Math.max(0, Math.round(Number(paymentTermsDays)) || 0),
         rateHours,
         cateringQuantities,
       };
@@ -557,6 +560,19 @@ export default function LocationInvoiceEditPage() {
                   placeholder="Enter PO Number"
                 />
               </div>
+                <div>
+                  <Label>Payment terms (days)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={paymentTermsDays}
+                    onChange={(e) => setPaymentTermsDays(e.target.value)}
+                    placeholder={(selectedClient as any)?.paymentTermsDays != null ? String((selectedClient as any).paymentTermsDays) : ""}
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {(selectedClient as any)?.paymentTermsDays != null ? `Default: ${(selectedClient as any).paymentTermsDays} days. ` : ""}Leave empty to use the default.
+                  </p>
+                </div>
               <PreparedBySelect value={preparedBy} onChange={setPreparedBy} />
             </div>
           </CardContent>

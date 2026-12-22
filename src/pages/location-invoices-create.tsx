@@ -123,6 +123,7 @@ export default function LocationInvoiceCreatePage() {
   const [invoiceDate, setInvoiceDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [seNumber, setSeNumber] = useState("");
   const [poNumber, setPoNumber] = useState("");
+  const [paymentTermsDays, setPaymentTermsDays] = useState("");
   const [preparedBy, setPreparedBy] = useState("");
   const [rateInputs, setRateInputs] = useState<Record<number, { hoursWorked: string; billableDays: string }>>({});
   const [qtyByCategory, setQtyByCategory] = useState<Record<string, string>>({});
@@ -269,6 +270,7 @@ export default function LocationInvoiceCreatePage() {
         seNumber: seNumber.trim() ? seNumber.trim() : undefined,
         poNumber: poNumber.trim() ? poNumber.trim() : undefined,
         ...preparedByPayload(preparedBy),
+        paymentTermsDays: paymentTermsDays.trim() === "" ? null : Math.max(0, Math.round(Number(paymentTermsDays)) || 0),
         rateHours,
         cateringQuantities,
       };
@@ -420,6 +422,19 @@ export default function LocationInvoiceCreatePage() {
                     onChange={(e) => setPoNumber(e.target.value)} 
                     placeholder="Enter PO Number" 
                   />
+                </div>
+                <div>
+                  <Label>Payment terms (days)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={paymentTermsDays}
+                    onChange={(e) => setPaymentTermsDays(e.target.value)}
+                    placeholder={(selectedClient as any)?.paymentTermsDays != null ? String((selectedClient as any).paymentTermsDays) : ""}
+                  />
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {(selectedClient as any)?.paymentTermsDays != null ? `Default: ${(selectedClient as any).paymentTermsDays} days. ` : ""}Leave empty to use the default.
+                  </p>
                 </div>
                 <PreparedBySelect value={preparedBy} onChange={setPreparedBy} />
               </div>

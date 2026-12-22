@@ -73,6 +73,12 @@ const lineItemSchema = z.object({
   amount: z.number(),
 });
 
+/** "" = follow the client's default (null); otherwise the invoice's own terms in days. */
+function termsPayload(v: string | null | undefined): number | null {
+  const t = String(v ?? "").trim();
+  return t === "" ? null : Math.max(0, Math.round(Number(t)) || 0);
+}
+
 const invoiceSchema = z.object({
   invoiceNumber: z.string().min(1, "Required"),
   invoiceDate: z.string().min(1, "Required"),
@@ -86,6 +92,7 @@ const invoiceSchema = z.object({
   rigWellName: z.string().optional(),
   period: z.string().min(1, "Required"),
   contractNo: z.string().optional().nullable(),
+  paymentTermsDays: z.string().optional().nullable(),
   preparedBy: z.string().optional().nullable(),
   currency: z.enum(["NGN", "USD"]),
   markupPercent: z.number(),
@@ -175,6 +182,7 @@ function invoiceToFormValues(invoice: any, clients: any[], mode: "edit" | "copy"
     rigWellName,
     period: invoice.period ?? "",
     contractNo: invoice.contractNo ?? "",
+    paymentTermsDays: (invoice as any).paymentTermsDays != null ? String((invoice as any).paymentTermsDays) : "",
     // A copy is a new document: leave blank so it defaults to the current user.
     preparedBy: mode === "copy" ? "" : invoice.preparedBy ?? "",
     currency: invoice.currency ?? "NGN",
@@ -252,6 +260,7 @@ export default function InvoiceEditPage() {
   // When it has one, that account is filled in to start with;
   // the client's default account fills the box; another one can be picked for this invoice.
   const watchedClientIdForBank = form.watch("clientId");
+  const clientTermsDefault = (clients.find((c) => c.id === Number(watchedClientIdForBank)) as any)?.paymentTermsDays ?? null;
   const defaultBankFor = (currency: "NGN" | "USD") =>
     clientDefaultBank(clients.find((c) => c.id === Number(watchedClientIdForBank)), currency);
   const watchedSplitsForBank = form.watch("splits") || [];
@@ -468,6 +477,7 @@ export default function InvoiceEditPage() {
       ...apiData,
       bankAccountId,
       ...(splits ? { splits } : {}),
+      ...({ paymentTermsDays: termsPayload(apiData.paymentTermsDays) } as any),
       rigWellName: apiData.rigWellName ?? "",
       applyVatOnSubtotal: vatFlag,
       ...preparedByPayload(preparedBy, invoice?.preparedBy, mode === "edit"),
@@ -740,6 +750,19 @@ export default function InvoiceEditPage() {
                   <FormItem>
                     <FormLabel>Contract No (Optional)</FormLabel>
                     <FormControl><Input {...field} value={field.value || ""} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+
+                <FormField control={form.control} name="paymentTermsDays" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Payment terms (days)</FormLabel>
+                    <FormControl>
+                      <Input type="number" min={0} placeholder={clientTermsDefault != null ? String(clientTermsDefault) : ""} {...field} value={field.value ?? ""} />
+                    </FormControl>
+                    <p className="text-xs text-muted-foreground">
+                      {clientTermsDefault != null ? `Default: ${clientTermsDefault} days (client setting). ` : ""}Leave empty to use the default, or type this invoice's own terms. Due date = sent date (or invoice date) + these days.
+                    </p>
                     <FormMessage />
                   </FormItem>
                 )} />

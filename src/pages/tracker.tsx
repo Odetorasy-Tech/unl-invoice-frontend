@@ -17,6 +17,7 @@ import {
   type TrackerRowView,
   type TrackerType,
 } from "@/api-client";
+import { ReportsPanel } from "@/components/reports-panel";
 import { errorDialog } from "@/components/feedback";
 import { ClientMultiPicker } from "@/components/client-multi-picker";
 import { Badge } from "@/components/ui/badge";
@@ -180,7 +181,8 @@ export default function TrackerPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <ReportsPanel />
+      <div className="flex flex-wrap items-start justify-between gap-3 border-t pt-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Offline trackers</h1>
           <p className="text-sm text-muted-foreground">

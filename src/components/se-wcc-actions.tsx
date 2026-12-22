@@ -1,21 +1,22 @@
-// For an SE with no WCC: link it to an existing WCC (same client, same PO first), or create its WCC.
-// Creating is only offered as a second step, so an existing WCC is never duplicated.
+// For an SE with no link: link it to the WCC or pro forma invoice (PFI) it was issued against
+// (same client, same PO first), or create its WCC. Creating is a second step, so a WCC is never entered twice.
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { Link2, Loader2, Plus } from "lucide-react";
-import { apiErrorMessage, useLinkSeToWcc, useWccCandidates, type WccBrief } from "@/api-client";
+import { apiErrorMessage, useLinkSe, useSeCandidates, type DocSummary } from "@/api-client";
 import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 
-function Row({ w, onPick, busy }: { w: WccBrief; onPick: () => void; busy: boolean }) {
+function Row({ w, onPick, busy }: { w: DocSummary; onPick: () => void; busy: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3 border rounded-xl px-3 py-2 text-sm">
       <div>
-        <span className="font-mono font-medium">{w.wccNumber || `WCC ${w.id}`}</span>
-        <span className="text-muted-foreground"> · {[w.poNumber && `PO ${w.poNumber}`, w.wellName].filter(Boolean).join(" · ")}</span>
+        <Badge variant="outline" className="mr-2">{w.kind}</Badge>
+        <span className="font-mono font-medium">{w.number}</span>
+        <span className="text-muted-foreground"> · {[w.poNumber && `PO ${w.poNumber}`, w.title].filter(Boolean).join(" · ")}</span>
         <div><Badge variant="outline">{w.statusLabel}</Badge></div>
       </div>
       <Button size="sm" variant="outline" onClick={onPick} disabled={busy}>Link</Button>
@@ -26,14 +27,14 @@ function Row({ w, onPick, busy }: { w: WccBrief; onPick: () => void; busy: boole
 export function SeWccActions({ seId, seNumber }: { seId: number; seNumber: string }) {
   const [open, setOpen] = useState(false);
   const [, setLocation] = useLocation();
-  const { data, isLoading } = useWccCandidates(open ? seId : null);
-  const link = useLinkSeToWcc();
+  const { data, isLoading } = useSeCandidates(open ? seId : null);
+  const link = useLinkSe();
   const { toast } = useToast();
 
-  const pick = async (w: WccBrief) => {
+  const pick = async (w: DocSummary) => {
     try {
-      await link.mutateAsync({ seId, wccId: w.id });
-      toast({ title: `SE ${seNumber} linked to ${w.wccNumber || `WCC ${w.id}`}` });
+      await link.mutateAsync({ seId, kind: w.kind, id: w.id });
+      toast({ title: `SE ${seNumber} linked to ${w.kind} ${w.number}` });
       setOpen(false);
     } catch (err) {
       errorDialog({ title: "Not linked", message: apiErrorMessage(err) });
@@ -56,14 +57,17 @@ export function SeWccActions({ seId, seNumber }: { seId: number; seNumber: strin
     <>
       <div className="flex gap-2 flex-wrap">
         <Button size="sm" onClick={() => setOpen(true)}>
-          <Link2 className="mr-2 h-4 w-4" /> Link to a WCC
+          <Link2 className="mr-2 h-4 w-4" /> Link to its WCC or PFI
         </Button>
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Link SE {seNumber} to its WCC</DialogTitle>
-            <DialogDescription>WCCs with the same PO are shown first. If none is right, create the WCC from this SE.</DialogDescription>
+            <DialogTitle>Link SE {seNumber} to what it was issued against</DialogTitle>
+            <DialogDescription>
+              WCCs and pro forma invoices with the same PO are shown first. The link stays for good once the SE is invoiced.
+              If its WCC was never entered, create it from this SE.
+            </DialogDescription>
           </DialogHeader>
           {isLoading || !data ? (
             <div className="py-8 text-center"><Loader2 className="h-5 w-5 animate-spin inline" /></div>
@@ -72,11 +76,11 @@ export function SeWccActions({ seId, seNumber }: { seId: number; seNumber: strin
               <div className="space-y-2">
                 <p className="text-sm font-medium">Same PO ({data.samePo.length})</p>
                 {data.samePo.length === 0 && <p className="text-sm text-muted-foreground">None.</p>}
-                {data.samePo.map((w) => <Row key={w.id} w={w} onPick={() => pick(w)} busy={link.isPending} />)}
+                {data.samePo.map((w) => <Row key={`${w.kind}${w.id}`} w={w} onPick={() => pick(w)} busy={link.isPending} />)}
               </div>
               <div className="space-y-2">
-                <p className="text-sm font-medium">Other WCCs of this client not yet covered ({data.others.length})</p>
-                {data.others.map((w) => <Row key={w.id} w={w} onPick={() => pick(w)} busy={link.isPending} />)}
+                <p className="text-sm font-medium">Other WCCs and PFIs of this client not yet covered ({data.others.length})</p>
+                {data.others.map((w) => <Row key={`${w.kind}${w.id}`} w={w} onPick={() => pick(w)} busy={link.isPending} />)}
               </div>
             </div>
           )}

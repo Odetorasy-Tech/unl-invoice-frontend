@@ -1,15 +1,15 @@
-// On a WCC's page: its SEs, how much of the WCC is covered (reconciled), and any excess
-// (SEs above the WCC value). Covering is done on the Reconcile page.
+// On a WCC's page: its SEs, the reconciliation (invoiced SE value against the WCC value),
+// excess generated and where it was used.
 import { useState } from "react";
 import { Link } from "wouter";
 import { ArrowRightLeft, Plus, Trash2 } from "lucide-react";
 import {
-  COVER_STATUS_STYLE,
   apiErrorMessage,
   useDeleteWccExcess,
   useWccServiceEntries,
   type ServiceEntry,
 } from "@/api-client";
+import { ReconcileDocPanel } from "@/components/reconcile-doc";
 import { SeDialog } from "@/components/se-dialog";
 import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +32,7 @@ export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number 
   );
   const rec = data.reconcile;
   const firstSe = data.serviceEntries[0];
-  const reconcileHref = firstSe ? `/reconcile?se=${firstSe.id}` : "/reconcile";
+  const reconcileHref = `/reconcile?kind=WCC&id=${wccId}`;
 
   const undo = async (id: number, label: string) => {
     if (!(await confirmDialog({ title: "Undo this?", description: label, confirmText: "Undo", destructive: true }))) return;
@@ -62,40 +62,7 @@ export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number 
         </div>
       </CardHeader>
       <CardContent className="pt-4 space-y-4">
-        {rec && (
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Reconciliation:</span>
-            <Badge variant="outline" className={COVER_STATUS_STYLE[rec.status] ?? ""}>{rec.statusLabel}</Badge>
-            {rec.status === "COVERED_BY_EXCESS" && <span className="text-xs text-muted-foreground">Paid on arrival, no invoice expected.</span>}
-          </div>
-        )}
-        {currencies.length > 0 && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {currencies.map((c) => {
-              const s = summary[c];
-              return (
-                <div key={c} className="rounded-lg border p-3 text-sm space-y-1">
-                  <div className="flex justify-between"><span className="text-muted-foreground">WCC value</span><span className="font-mono">{c} {money(s.wcc)}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">SEs</span><span className="font-mono">{c} {money(s.se)}</span></div>
-                  <div className="flex justify-between"><span className="text-muted-foreground">Covered (reconciled)</span><span className="font-mono">{c} {money(s.covered)}</span></div>
-                  {s.coveredIn > 0 && (
-                    <div className="flex justify-between"><span className="text-muted-foreground">of which by other SEs' excess</span><span className="font-mono">{c} {money(s.coveredIn)}</span></div>
-                  )}
-                  <div className="flex justify-between font-medium">
-                    <span>Still to cover</span>
-                    <span className="font-mono">{c} {money(s.remaining)}</span>
-                  </div>
-                  {s.excess > 0 && (
-                    <div className="flex justify-between text-amber-700">
-                      <span>Excess (SEs above WCC, once covered)</span>
-                      <span className="font-mono">{c} {money(s.excess)}{s.appliedOut > 0 ? ` · ${money(s.available)} free` : ""}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        {rec && <ReconcileDocPanel view={rec} />}
 
         <Table>
           <TableHeader>
@@ -142,21 +109,6 @@ export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number 
           </TableBody>
         </Table>
 
-        {rec && rec.coverages.length > 0 && (
-          <div className="space-y-1 text-sm">
-            <p className="font-medium">Reconciliation history</p>
-            {rec.coverages.map((c) => (
-              <div key={c.id} className={c.reversedAt ? "line-through opacity-60" : ""}>
-                <Badge variant="outline" className="mr-2">{c.kind === "DIRECT" ? "Own SE" : "Excess"}</Badge>
-                SE <Link href={`/reconcile?se=${c.seId}`} className="font-mono text-primary hover:underline">{c.seNumber}</Link>{" "}
-                {c.seCurrency} {money(c.seAmount)}
-                {c.seCurrency !== c.wccCurrency && ` = ${c.wccCurrency} ${money(c.wccAmount)} at ${money(c.fxRate ?? 0)}`}
-                <span className="text-muted-foreground"> · {new Date(c.createdAt).toLocaleDateString()}</span>
-                {c.note ? <span className="text-muted-foreground"> · {c.note}</span> : null}
-              </div>
-            ))}
-          </div>
-        )}
 
         {(data.excessUsed.length > 0 || data.excessReceived.length > 0) && (
           <div className="space-y-1 text-sm">

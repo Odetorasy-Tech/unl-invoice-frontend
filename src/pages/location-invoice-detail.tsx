@@ -1,3 +1,4 @@
+import { DocumentFlowCard } from "@/components/document-flow";
 import { DocSizeBadge } from "@/components/doc-size-badge";
 import { apiUrl } from "@/api-client";
 import { useLocation, useParams, Link } from "wouter";
@@ -734,6 +735,7 @@ export default function LocationInvoiceDetail() {
             </DetailCard>
 
             <SapChoicesCard docType="LOCATION_INVOICE" id={id} posted={!!invoice.posted} />
+            <DocumentFlowCard kind="LOCATION_INVOICE" id={id} />
 
             <SupportingDocuments
               documents={documents as SupportingDoc[]}

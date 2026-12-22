@@ -24,6 +24,7 @@ import ReconcilePage from "./pages/reconcile";
 import ProformasList from "./pages/proformas-list";
 import TrackerPage from "./pages/tracker";
 import ReceivePaymentPage from "./pages/receive-payment";
+import PaymentAdvicesPage from "./pages/payment-advices";
 import UserSettingsPage from "./pages/UserSettings";
 import LocationInvoiceCreatePage from "./pages/location-invoices-create";
 import LocationInvoiceEditPage from "./pages/location-invoices-edit";
@@ -145,6 +146,7 @@ function Router() {
               <Route path="/proformas" component={ProformasList} />
               <Route path="/tracker" component={TrackerPage} />
               <Route path="/receive-payment" component={ReceivePaymentPage} />
+              <Route path="/payment-advices" component={PaymentAdvicesPage} />
               <Route path="/approvals/:id" component={ApprovalsPage} />
               <Route path="/settings" component={SettingsPage} />
               <Route path="/settings/:section" component={SettingsPage} />

@@ -1,3 +1,4 @@
+import { DocumentFlowCard } from "@/components/document-flow";
 import { DocSizeBadge } from "@/components/doc-size-badge";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useLocation, useParams } from "wouter";
@@ -964,6 +965,7 @@ export default function WccDetail() {
             </DetailCard>
 
             <WccServiceEntries wccId={id} clientId={wcc?.clientId} />
+            <DocumentFlowCard kind="WCC" id={id} />
           </>
         }
         side={

@@ -28,15 +28,13 @@ type TypeKey = keyof typeof TYPES;
 // MUST be module-level (stable identity) — useListView depends on them.
 const DEFAULT_FILTERS = { type: "ALL", client: "ALL", from: "", to: "", invoicing: "ALL", seStatus: "ALL" };
 
-// SE status from the server (WCC -> SE -> invoice)
+// reconciliation status from the server (invoiced SE value against the WCC value)
 const SE_STATUS: Record<string, { label: string; className: string }> = {
-  NO_SE: { label: "No SE yet", className: "border-amber-300 text-amber-700" },
-  SE_UNRECONCILED: { label: "SE not reconciled", className: "border-orange-300 text-orange-700" },
-  PARTLY_COVERED: { label: "Partly covered", className: "border-sky-300 text-sky-700" },
-  COVERED: { label: "Covered", className: "border-indigo-300 text-indigo-700" },
+  RAISED_SENT: { label: "Raised and sent", className: "border-slate-300 text-slate-700" },
+  PARTIAL_SE: { label: "Partial SE", className: "border-amber-300 text-amber-700" },
+  FULLY_COVERED: { label: "Fully covered", className: "border-green-300 text-green-700" },
+  EXCESS: { label: "Excess", className: "border-violet-300 text-violet-700" },
   COVERED_BY_EXCESS: { label: "Covered by excess", className: "border-teal-300 text-teal-700" },
-  INVOICED: { label: "Invoiced", className: "border-violet-300 text-violet-700" },
-  PAID: { label: "Paid", className: "border-green-300 text-green-700" },
 };
 const DEFAULT_SORT = { key: "created", dir: "desc" } as const;
 

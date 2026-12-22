@@ -60,13 +60,14 @@ const MAIN_MENU: NavItem[] = [
   { href: "/tracking", label: "Tracking", icon: Activity },
   { href: "/postings", label: "Postings & Payments", icon: Landmark },
   { href: "/receive-payment", label: "Receive Payment", icon: Wallet },
+  { href: "/payment-advices", label: "Payment Advices", icon: Wallet },
   { href: "/approvals", label: "Approvals", icon: ShieldCheck },
   { href: "/reports", label: "Reports", icon: TrendingUp },
   { href: "/wcc", label: "WCC", icon: ClipboardCheck },
   { href: "/service-entries", label: "Service Entries", icon: Link2 },
   { href: "/reconcile", label: "Reconcile SE & WCC", icon: ArrowRightLeft },
   { href: "/proformas", label: "Pro Formas", icon: FileQuestion },
-  { href: "/tracker", label: "Offline Trackers", icon: SheetIcon },
+  { href: "/tracker", label: "Trackers & Reports", icon: SheetIcon },
 ];
 
 const OTHERS: NavItem[] = [
@@ -129,7 +130,8 @@ function titleFor(location: string): string {
   if (location.startsWith("/approvals")) return "Approvals";
   if (location.startsWith("/service-entries")) return "Service entries";
   if (location.startsWith("/proformas")) return "Pro forma invoices";
-  if (location.startsWith("/tracker")) return "Offline tracker";
+  if (location.startsWith("/tracker")) return "Trackers and reports";
+  if (location.startsWith("/payment-advices")) return "Payment advices";
   if (location === "/wcc") return "WCC";
   if (location.startsWith("/wcc/")) return "WCC details";
   if (location.startsWith("/location-invoices")) return "Location invoice";

@@ -195,11 +195,11 @@ export default function WccForm() {
   const [prefilled, setPrefilled] = useState(false);
   useEffect(() => {
     if (!fromSe || prefilled) return;
-    if (fromSe.se.wccId) {
-      errorDialog({ title: "This SE already has a WCC", message: `SE ${fromSe.se.seNumber} is already linked to a WCC, so a new one won't be linked to it.` });
+    if (fromSe.issuedAgainst) {
+      errorDialog({ title: "This SE is already linked", message: `SE ${fromSe.seNumber} is already linked to ${fromSe.issuedAgainst.kind} ${fromSe.issuedAgainst.number}, so a new WCC won't be linked to it.` });
     }
-    if (fromSe.se.clientId) form.setValue("clientId", fromSe.se.clientId as any);
-    if (fromSe.se.poNumber) form.setValue("poNumber", fromSe.se.poNumber);
+    if (fromSe.clientId) form.setValue("clientId", fromSe.clientId as any);
+    if (fromSe.poNumber) form.setValue("poNumber", fromSe.poNumber);
     setPrefilled(true);
   }, [fromSe, prefilled, form]);
   const isRigRate = wccType === "RIG_RATE";
@@ -475,7 +475,7 @@ const user = data?.user ?? null;
           locationId: selectedLocationId,
           ...wccCurrencyPayload(currencyValue),
           lineItems: stripInternalFields(values.lineItems),
-          ...(fromSeId && fromSe && !fromSe.se.wccId ? { fromSeId } : {}),
+          ...(fromSeId && fromSe && !fromSe.issuedAgainst ? { fromSeId } : {}),
           totalUsd: totalUsd === "" ? null : totalUsd,
           totalNgn: totalNgn === "" ? null : totalNgn,
         },
@@ -594,12 +594,9 @@ const user = data?.user ?? null;
         <form className="space-y-6" onSubmit={(e) => e.preventDefault()}>
           {step === 1 && (
             <div className="space-y-6">
-              {fromSe && !fromSe.se.wccId && (
+              {fromSe && !fromSe.issuedAgainst && (
                 <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm">
-                  Creating the WCC for SE <b className="font-mono">{fromSe.se.seNumber}</b>. Client and PO are filled in from the SE.
-                  {(["USD", "NGN"] as const).filter((c) => fromSe.se.balance[c].amount > 0).map((c) => (
-                    <span key={c}> SE amount: {c} {fromSe.se.balance[c].amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}.</span>
-                  ))}
+                  Creating the WCC for SE <b className="font-mono">{fromSe.seNumber}</b>. Client and PO are filled in from the SE.
                   {" "}On save, this WCC is linked to the SE.
                 </div>
               )}

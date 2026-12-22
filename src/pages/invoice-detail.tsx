@@ -1,3 +1,4 @@
+import { DocumentFlowCard } from "@/components/document-flow";
 import { DocSizeBadge } from "@/components/doc-size-badge";
 import { apiUrl } from "@/api-client";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
@@ -6,6 +7,7 @@ import { SendEmailDialog } from "@/components/send-email-dialog";
 import { ProformaPanel } from "@/components/proforma-panel";
 import { EmailHistory } from "@/components/email-history";
 import { SapChoicesCard } from "@/components/sap-choices-card";
+import { PfiReconciliationCard } from "@/components/pfi-reconciliation-card";
 import { SupportingDocuments, type SupportingDoc } from "@/components/supporting-documents";
 import { ConfirmDelete } from "@/components/list/ConfirmDelete";
 import {
@@ -664,6 +666,8 @@ export default function InvoiceDetail() {
             )}
 
             <SapChoicesCard docType="INVOICE" id={Number(id)} posted={!!invoice.posted} />
+            <PfiReconciliationCard invoiceId={Number(id)} />
+            <DocumentFlowCard kind="INVOICE" id={Number(id)} />
 
             <SupportingDocuments
               documents={documents as SupportingDoc[]}

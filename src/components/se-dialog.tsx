@@ -56,11 +56,11 @@ export function SeDialog({
   const clients = list(clientsRes);
   const wccs = list(wccsRes);
   const [reason, setReason] = useState("");
-  // an invoiced SE moved to another WCC: a correction, with a reason kept in its history
-  const correcting = !!entry?.wccId && String(entry.wccId) !== form.wccId && ((entry as any).invoices?.length ?? 0) > 0;
   const [form, setForm] = useState<Form>({
     seNumber: "", clientId: "", wccId: "", poNumber: "", amountUsd: "", amountNgn: "", seDate: "", notes: "",
   });
+  // an invoiced SE moved to another WCC: a correction, with a reason kept in its history
+  const correcting = !!entry?.wccId && String(entry.wccId) !== form.wccId && ((entry as any).invoices?.length ?? 0) > 0;
 
   useEffect(() => {
     setReason("");

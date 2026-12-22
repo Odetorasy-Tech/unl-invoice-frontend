@@ -1,6 +1,7 @@
 // Location + currency split of a WCC: the value is in one currency; part of it can be paid in the other
 // at an exchange rate (naira per dollar). The rate starts on the location's (default) and can be changed
 // for this WCC. Same maths as the server.
+import { useEffect } from "react";
 import { useLocationExchangeRate, splitAmounts } from "@/api-client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -8,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export type WccCurrencyValue = {
-  valueCurrency: "USD" | "NGN";
+  /** BOTH = dual currency: USD and NGN as on the lines, no split */
+  valueCurrency: "USD" | "NGN" | "BOTH";
   splitEnabled: boolean;
   splitPercent: string;
   /** a rate typed for this WCC; "" = use the default (saved or location rate) */
@@ -46,6 +48,14 @@ export function WccCurrencyFields({
   onUseCurrentRate?: (on: boolean) => void;
 }) {
   const { data: locRate } = useLocationExchangeRate(locationId);
+  const dual = value.valueCurrency === "BOTH";
+  // lines with amounts in both currencies make it a dual-currency WCC; one currency only makes it single
+  useEffect(() => {
+    const hasUsd = totalUsd > 0, hasNgn = totalNgn > 0;
+    if (hasUsd && hasNgn && !dual) onChange({ ...value, valueCurrency: "BOTH", splitEnabled: false });
+    else if (dual && hasUsd !== hasNgn) onChange({ ...value, valueCurrency: hasUsd ? "USD" : "NGN" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [totalUsd > 0, totalNgn > 0]);
   const other = value.valueCurrency === "USD" ? "NGN" : "USD";
   const pct = Number(value.splitPercent) || 0;
   const defaultRate = savedRate && !useCurrentRate ? savedRate : locRate?.rate ?? null;
@@ -53,8 +63,10 @@ export function WccCurrencyFields({
   const rate = typed > 0 ? typed : defaultRate;
   const rateDate = typed > 0 ? null : savedRate && !useCurrentRate ? savedRateDate : locRate?.date;
   const base = value.valueCurrency === "USD" ? totalUsd : totalNgn;
-  const amounts = splitAmounts(base, value.valueCurrency, value.splitEnabled ? pct : 0, rate);
-  const badPct = value.splitEnabled && (pct <= 0 || pct >= 100);
+  const amounts = dual
+    ? { USD: totalUsd, NGN: totalNgn }
+    : splitAmounts(base, value.valueCurrency as "USD" | "NGN", value.splitEnabled ? pct : 0, rate);
+  const badPct = !dual && value.splitEnabled && (pct <= 0 || pct >= 100);
 
   return (
     <div className="space-y-4 rounded-xl border p-4">
@@ -74,16 +86,21 @@ export function WccCurrencyFields({
           </div>
         )}
         <div className="space-y-1">
-          <Label className="text-xs">WCC value is in</Label>
-          <Select value={value.valueCurrency} onValueChange={(v) => onChange({ ...value, valueCurrency: v as "USD" | "NGN" })}>
+          <Label className="text-xs">WCC currency</Label>
+          <Select
+            value={value.valueCurrency}
+            onValueChange={(v) => onChange({ ...value, valueCurrency: v as WccCurrencyValue["valueCurrency"], ...(v === "BOTH" ? { splitEnabled: false } : {}) })}
+          >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="USD">USD (${money(totalUsd)})</SelectItem>
-              <SelectItem value="NGN">NGN (₦{money(totalNgn)})</SelectItem>
+              <SelectItem value="BOTH">USD and NGN (${money(totalUsd)} + ₦{money(totalNgn)})</SelectItem>
+              <SelectItem value="USD" disabled={totalNgn > 0}>USD only (${money(totalUsd)})</SelectItem>
+              <SelectItem value="NGN" disabled={totalUsd > 0}>NGN only (₦{money(totalNgn)})</SelectItem>
             </SelectContent>
           </Select>
+          {dual && <p className="text-xs text-muted-foreground">Dual currency: each currency is covered as on the lines.</p>}
         </div>
-        <div className="space-y-1">
+        {!dual && <div className="space-y-1">
           <label className="flex items-center gap-2 text-xs font-medium">
             <Checkbox checked={value.splitEnabled} onCheckedChange={(v) => onChange({ ...value, splitEnabled: v === true })} />
             Part paid in {other}
@@ -98,10 +115,23 @@ export function WccCurrencyFields({
               <span className="text-sm">% to {other}</span>
             </div>
           )}
-        </div>
+        </div>}
       </div>
 
-      {value.splitEnabled && (
+      {dual && (
+        <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 p-3 text-sm">
+          <div className="rounded-md bg-background p-2">
+            <p className="text-xs text-muted-foreground">To cover in USD</p>
+            <p className="font-semibold tabular-nums">${money(amounts.USD)}</p>
+          </div>
+          <div className="rounded-md bg-background p-2">
+            <p className="text-xs text-muted-foreground">To cover in NGN</p>
+            <p className="font-semibold tabular-nums">₦{money(amounts.NGN)}</p>
+          </div>
+        </div>
+      )}
+
+      {!dual && value.splitEnabled && (
         <div className="space-y-2 rounded-lg bg-muted/40 p-3 text-sm">
           {!locationId ? (
             <p className="text-amber-700">Pick the location: its exchange rate is used.</p>
@@ -155,6 +185,7 @@ export function WccCurrencyFields({
 
 /** For saving: what the API expects. */
 export function wccCurrencyPayload(v: WccCurrencyValue) {
+  if (v.valueCurrency === "BOTH") return { valueCurrency: "BOTH", splitEnabled: false, splitPercent: null };
   const pct = Number(v.splitPercent) || 0;
   const rate = Number(v.rateOverride) || 0;
   return {

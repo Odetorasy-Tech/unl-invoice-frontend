@@ -558,7 +558,7 @@ const user = data?.user ?? null;
         return;
       }
       const pct = Number(currencyValue.splitPercent) || 0;
-      if (currencyValue.splitEnabled && (pct <= 0 || pct >= 100)) {
+      if (currencyValue.valueCurrency !== "BOTH" && currencyValue.splitEnabled && (pct <= 0 || pct >= 100)) {
         toast({ title: "Check the split", description: "The split must be more than 0% and less than 100%.", variant: "destructive" });
         return;
       }

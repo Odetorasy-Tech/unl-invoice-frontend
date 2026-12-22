@@ -273,7 +273,8 @@ export default function WccEdit() {
     const w = wcc as any;
     setWccLocationId(w.locationId ?? null);
     setCurrencyValue({
-      valueCurrency: w.valueCurrency === "NGN" ? "NGN" : w.valueCurrency === "USD" ? "USD" : Number(w.totalUsd) > 0 || !Number(w.totalNgn) ? "USD" : "NGN",
+      valueCurrency: w.valueCurrency === "BOTH" || (Number(w.totalUsd) > 0 && Number(w.totalNgn) > 0) ? "BOTH"
+        : w.valueCurrency === "NGN" ? "NGN" : w.valueCurrency === "USD" ? "USD" : Number(w.totalUsd) > 0 || !Number(w.totalNgn) ? "USD" : "NGN",
       splitEnabled: !!w.splitEnabled,
       splitPercent: w.splitPercent != null ? String(Number(w.splitPercent)) : "",
     });
@@ -669,7 +670,7 @@ const goBack = () =>
     toast({ title: "Location required", description: "Pick the location this WCC is for.", variant: "destructive" });
     return;
   }
-  if (step === 2 && currencyValue.splitEnabled && ((Number(currencyValue.splitPercent) || 0) <= 0 || (Number(currencyValue.splitPercent) || 0) >= 100)) {
+  if (step === 2 && currencyValue.valueCurrency !== "BOTH" && currencyValue.splitEnabled && ((Number(currencyValue.splitPercent) || 0) <= 0 || (Number(currencyValue.splitPercent) || 0) >= 100)) {
     toast({ title: "Check the split", description: "The split must be more than 0% and less than 100%.", variant: "destructive" });
     return;
   }

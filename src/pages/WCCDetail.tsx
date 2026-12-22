@@ -887,7 +887,7 @@ export default function WccDetail() {
                   <Field label="Lines">{lineItems.length} ({convertedCount} invoiced)</Field>
                   <Field label="Documents">{docOrder.length}/{MAX_WCC_DOCUMENTS}</Field>
                   <Field label="Location">{locName || "— (pick one on Edit)"}</Field>
-                  <Field label="Value in">{(wcc as any).valueCurrency || "USD and NGN as typed"}</Field>
+                  <Field label="Currency">{!(wcc as any).valueCurrency || (wcc as any).valueCurrency === "BOTH" ? "USD and NGN (dual)" : `${(wcc as any).valueCurrency} only`}</Field>
                   <Field label="Currency split" hint={(wcc as any).fxRate ? `rate ₦${fmtMoney((wcc as any).fxRate)}/$${(wcc as any).fxRateDate ? ` (${prettyDate((wcc as any).fxRateDate)})` : ""}` : undefined}>
                     {(wcc as any).splitEnabled
                       ? `${Number((wcc as any).splitPercent)}% to ${(wcc as any).valueCurrency === "USD" ? "NGN" : "USD"}`

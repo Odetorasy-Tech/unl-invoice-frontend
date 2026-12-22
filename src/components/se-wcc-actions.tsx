@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { Link2, Loader2, Plus } from "lucide-react";
 import { apiErrorMessage, useLinkSe, useSeCandidates, type DocSummary } from "@/api-client";
+import { docLabel } from "@/lib/wcc-label";
 import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,8 @@ function Row({ w, onPick, busy }: { w: DocSummary; onPick: () => void; busy: boo
     <div className="flex items-center justify-between gap-3 border rounded-xl px-3 py-2 text-sm">
       <div>
         <Badge variant="outline" className="mr-2">{w.kind}</Badge>
-        <span className="font-mono font-medium">{w.number}</span>
-        <span className="text-muted-foreground"> · {[w.poNumber && `PO ${w.poNumber}`, w.title].filter(Boolean).join(" · ")}</span>
+        <span className="font-medium">{docLabel(w)}</span>
+        <span className="text-muted-foreground"> · {[w.poNumber && `PO ${w.poNumber}`, w.kind === "PFI" && w.title].filter(Boolean).join(" · ")}</span>
         <div><Badge variant="outline">{w.statusLabel}</Badge></div>
       </div>
       <Button size="sm" variant="outline" onClick={onPick} disabled={busy}>Link</Button>
@@ -34,7 +35,7 @@ export function SeWccActions({ seId, seNumber }: { seId: number; seNumber: strin
   const pick = async (w: DocSummary) => {
     try {
       await link.mutateAsync({ seId, kind: w.kind, id: w.id });
-      toast({ title: `SE ${seNumber} linked to ${w.kind} ${w.number}` });
+      toast({ title: `SE ${seNumber} linked to ${docLabel(w)}` });
       setOpen(false);
     } catch (err) {
       errorDialog({ title: "Not linked", message: apiErrorMessage(err) });

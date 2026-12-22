@@ -11,6 +11,7 @@ import {
   useSyncServiceEntries,
   type ServiceEntry,
 } from "@/api-client";
+import { wccLabel } from "@/lib/wcc-label";
 import { SeDialog } from "@/components/se-dialog";
 import { SeWccActions } from "@/components/se-wcc-actions";
 import { confirmDialog, errorDialog } from "@/components/feedback";
@@ -59,7 +60,7 @@ function SeTable({ rows, onOpen }: { rows: ServiceEntry[]; onOpen: (se: ServiceE
               <TableCell>
                 {se.wccId ? (
                   <Link href={`/wcc/${se.wccId}`} onClick={(e) => e.stopPropagation()} className="text-primary hover:underline">
-                    {se.wccNumber}
+                    {wccLabel({ id: se.wccId, jobDescription: (se as any).wccDescription })}
                   </Link>
                 ) : (
                   <div className="flex items-center gap-2 flex-wrap" onClick={(e) => e.stopPropagation()}>
@@ -197,7 +198,7 @@ function NeedsLinkingTab({ onOpen }: { onOpen: (se: ServiceEntry) => void }) {
               )}
               {data.wccs.map((w) => (
                 <TableRow key={w.id}>
-                  <TableCell><Link href={`/wcc/${w.id}`} className="text-primary hover:underline">{w.wccNumber}</Link></TableCell>
+                  <TableCell><Link href={`/wcc/${w.id}`} className="text-primary hover:underline">{wccLabel(w as any)}</Link></TableCell>
                   <TableCell>{w.clientName || "—"}</TableCell>
                   <TableCell className="max-w-[280px] truncate text-sm" title={w.jobDescription ?? ""}>{w.jobDescription || "—"}</TableCell>
                   <TableCell className="text-sm">{w.poNumber || "—"}</TableCell>

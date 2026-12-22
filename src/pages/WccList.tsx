@@ -2,6 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ClipboardCheck, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 
+import { wccLabel } from "@/lib/wcc-label";
 import { useListWccs, useListClients, useDeleteWcc, type Wcc } from "@/api-client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +53,7 @@ interface Row {
 }
 
 const COMPARATORS: Record<string, (a: Row, b: Row) => number> = {
-  wcc: (a, b) => compareText(a.wcc.wccNumber, b.wcc.wccNumber),
+  wcc: (a, b) => (a.wcc.id ?? 0) - (b.wcc.id ?? 0),
   client: (a, b) => compareText(a.clientName, b.clientName),
   type: (a, b) => compareText(a.typeLabel, b.typeLabel),
   well: (a, b) => compareText(a.wcc.wellName, b.wcc.wellName),
@@ -75,7 +76,7 @@ const WccRow = memo(function WccRow({
       onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(wcc.id); }}
       className="group cursor-pointer transition-colors hover:bg-muted/40 focus:bg-muted/60 focus:outline-none focus:ring-1 focus:ring-ring"
     >
-      <td className="p-3 font-semibold"><Highlight text={wcc.wccNumber} terms={terms} /></td>
+      <td className="p-3 font-semibold"><Highlight text={wccLabel(wcc)} terms={terms} /></td>
       <td className="p-3"><Highlight text={row.clientName || "—"} terms={terms} /></td>
       <td className="p-3"><Badge variant={t.variant}>{t.label}</Badge></td>
       <td className="min-w-[180px] p-3">
@@ -126,7 +127,7 @@ const WccCard = memo(function WccCard({
       <button type="button" onClick={() => onOpen(wcc.id)} className="block w-full text-left">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="break-all font-semibold"><Highlight text={wcc.wccNumber} terms={terms} /></p>
+            <p className="break-all font-semibold"><Highlight text={wccLabel(wcc)} terms={terms} /></p>
             <p className="truncate text-sm text-muted-foreground"><Highlight text={row.clientName || "—"} terms={terms} /></p>
           </div>
           <Badge variant={t.variant}>{t.label}</Badge>
@@ -177,7 +178,7 @@ export default function WccList() {
         usd: toNum(w.totalUsd),
         ngn: toNum(w.totalNgn),
         lines,
-        hay: makeHaystack(w.wccNumber, name, w.wellName, w.jobDescription, w.poNumber, w.serviceEntryNumber, w.vendorName, w.vendorNumber, w.agreementNo, w.networkAct, w.wccType, (TYPES[w.wccType as TypeKey] ?? TYPES.NORMAL).label),
+        hay: makeHaystack(wccLabel(w), w.wccNumber, name, w.wellName, w.jobDescription, w.poNumber, w.serviceEntryNumber, w.vendorName, w.vendorNumber, w.agreementNo, w.networkAct, w.wccType, (TYPES[w.wccType as TypeKey] ?? TYPES.NORMAL).label),
       };
     });
   }, [wccsData, clients]);
@@ -226,7 +227,7 @@ export default function WccList() {
     try {
       await deleteWcc.mutateAsync({ id: toDelete.wcc.id });
       await refetch();
-      toast({ title: `${toDelete.wcc.wccNumber} deleted` });
+      toast({ title: `${wccLabel(toDelete.wcc)} deleted` });
     } catch {
       toast({ title: "Could not delete WCC", description: "It may have invoices linked to it.", variant: "destructive" });
     } finally {
@@ -414,7 +415,7 @@ export default function WccList() {
         pageSize={view.pageSize} pageSizes={view.pageSizes} onPage={view.setPage} onPageSize={view.setPageSize}
       />
 
-      <ConfirmDelete noun="WCC" label={toDelete?.wcc.wccNumber ?? null} pending={deleteWcc.isPending} onConfirm={confirmDelete} onCancel={() => setToDelete(null)} />
+      <ConfirmDelete noun="WCC" label={toDelete ? wccLabel(toDelete.wcc) : null} pending={deleteWcc.isPending} onConfirm={confirmDelete} onCancel={() => setToDelete(null)} />
     </div>
   );
 }

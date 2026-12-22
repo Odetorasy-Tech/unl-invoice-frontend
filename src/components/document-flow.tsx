@@ -3,6 +3,7 @@
 import { Link } from "wouter";
 import { Check, Circle, GitBranch } from "lucide-react";
 import { useDocumentFlow, type FlowInvoice, type FlowKind, type FlowStep } from "@/api-client";
+import { docLabel } from "@/lib/wcc-label";
 import { DetailCard } from "@/components/detail-ui";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -38,7 +39,7 @@ export function DocumentFlowCard({ kind, id }: { kind: FlowKind; id: number }) {
   const { data, isLoading } = useDocumentFlow(kind, id);
   const origin: FlowStep | null = data?.origin
     ? { key: "ORIGIN", label: data.origin.kind === "WCC" ? "WCC" : "Pro forma", done: true, date: data.origin.date,
-        ref: data.origin.number, href: data.origin.href, note: data.origin.sent ? `Sent ${data.origin.sent}` : null }
+        ref: docLabel(data.origin), href: data.origin.href, note: data.origin.sent ? `Sent ${data.origin.sent}` : null }
     : null;
   const rows = data
     ? [

@@ -1,3 +1,4 @@
+import { wccLabel } from "@/lib/wcc-label";
 import { wccFileName } from "@/lib/wcc-file-name";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
 import { apiUrl, useGetWcc, useListClients, useUpdateWcc, useDeleteWcc, useAddWccDocument, useCurrentUser, useGetLocation, useListLocations, customFetch } from "@/api-client";
@@ -712,7 +713,7 @@ const goBack = () =>
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-24">
       <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3"><Link href={`/wcc/${id}`}><Button variant="outline" size="icon"><ArrowLeft className="h-4 w-4"/></Button></Link><div><h1 className="text-2xl font-bold tracking-tight">Edit {wcc.wccNumber}</h1><p className="text-sm text-muted-foreground">{client?.name} · {isRigRate ? "Rig rate" : isCatering ? "Catering" : "Normal"} WCC</p></div></div>
+        <div className="flex items-center gap-3"><Link href={`/wcc/${id}`}><Button variant="outline" size="icon"><ArrowLeft className="h-4 w-4"/></Button></Link><div><h1 className="text-2xl font-bold tracking-tight">Edit {wccLabel(wcc as any)}</h1><p className="text-sm text-muted-foreground">{client?.name} · {isRigRate ? "Rig rate" : isCatering ? "Catering" : "Normal"} WCC</p></div></div>
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button variant="destructive" disabled={deleteWcc.isPending} className="gap-2"><Trash2 className="h-4 w-4"/>Delete</Button>
@@ -721,7 +722,7 @@ const goBack = () =>
             <AlertDialogHeader>
               <AlertDialogTitle>Delete this WCC?</AlertDialogTitle>
               <AlertDialogDescription>
-                This will permanently delete {wcc.wccNumber}. This action cannot be undone.
+                This will permanently delete {wccLabel(wcc as any)}. This action cannot be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

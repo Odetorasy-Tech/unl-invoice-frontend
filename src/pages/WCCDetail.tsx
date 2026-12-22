@@ -1,3 +1,4 @@
+import { wccLabel } from "@/lib/wcc-label";
 import { DocumentFlowCard } from "@/components/document-flow";
 import { DocSizeBadge } from "@/components/doc-size-badge";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
@@ -821,7 +822,7 @@ export default function WccDetail() {
       <DetailHeader
         backHref="/wcc"
         backLabel="Back to WCCs"
-        title={wcc.wccNumber || "WCC"}
+        title={wccLabel(wcc as any)}
         badges={
           <>
             <ToneBadge tone="gray">{typeLabel}</ToneBadge>
@@ -1052,7 +1053,7 @@ export default function WccDetail() {
 
       <ConfirmDelete
         noun="WCC"
-        label={confirmWccDelete ? wcc.wccNumber || "this WCC" : null}
+        label={confirmWccDelete ? wccLabel(wcc as any) : null}
         pending={deleteWcc.isPending}
         onConfirm={handleDeleteWcc}
         onCancel={() => setConfirmWccDelete(false)}

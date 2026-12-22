@@ -10,6 +10,7 @@ import {
   useSaveServiceEntry,
   type ServiceEntry,
 } from "@/api-client";
+import { wccLabel } from "@/lib/wcc-label";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -170,7 +171,7 @@ export function SeDialog({
                 <SelectItem value={NONE}>No WCC yet</SelectItem>
                 {wccOptions.map((w) => (
                   <SelectItem key={w.id} value={String(w.id)}>
-                    {w.wccNumber}{w.jobDescription ? ` — ${String(w.jobDescription).slice(0, 40)}` : ""}
+                    {wccLabel(w as any)}
                   </SelectItem>
                 ))}
               </SelectContent>

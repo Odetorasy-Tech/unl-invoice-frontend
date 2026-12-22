@@ -21,6 +21,7 @@ import {
   useAgeing,
   useSendStatements,
 } from "@/api-client";
+import { wccLabel } from "@/lib/wcc-label";
 import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -212,7 +213,7 @@ function WccsTab() {
               )}
               {(data?.rows ?? []).map((r) => (
                 <TableRow key={r.wccId}>
-                  <TableCell><Link href={`/wcc/${r.wccId}`} className="text-primary underline-offset-2 hover:underline">{r.wccNumber}</Link></TableCell>
+                  <TableCell><Link href={`/wcc/${r.wccId}`} className="text-primary underline-offset-2 hover:underline">{wccLabel({ id: r.wccId, jobDescription: r.jobDescription })}</Link></TableCell>
                   <TableCell>{r.clientCode}</TableCell>
                   <TableCell className="max-w-xs truncate" title={r.jobDescription ?? ""}>{r.jobDescription}</TableCell>
                   <TableCell>

@@ -11,7 +11,7 @@ export type Money = Record<Cur, number>;
 
 export type CoverStatus = "RAISED_SENT" | "PARTIAL_SE" | "FULLY_COVERED" | "EXCESS" | "COVERED_BY_EXCESS";
 
-export type DocRef = { kind: DocKind; id: number; number: string };
+export type DocRef = { kind: DocKind; id: number; number: string; title?: string };
 
 export type ExcessMove = {
   id: number;

@@ -13,6 +13,7 @@ import {
   useSeStory,
   type DocKind,
 } from "@/api-client";
+import { docLabel } from "@/lib/wcc-label";
 import { DocumentFlowCard } from "@/components/document-flow";
 import { ReconcileDocPanel, StatusBadge, docHref } from "@/components/reconcile-doc";
 import { SeWccActions } from "@/components/se-wcc-actions";
@@ -52,7 +53,7 @@ function SeStoryCard({ seId }: { seId: number }) {
             <li>
               Issued against{" "}
               <Link href={docHref(data.issuedAgainst.kind, data.issuedAgainst.id)} className="text-primary hover:underline">
-                {data.issuedAgainst.kind} {data.issuedAgainst.number}
+                {docLabel(data.issuedAgainst)}
               </Link>{" "}
               (value {moneyText(data.issuedAgainst.originalValue)}) <StatusBadge status={data.issuedAgainst.status} label={data.issuedAgainst.statusLabel} />
             </li>
@@ -65,7 +66,7 @@ function SeStoryCard({ seId }: { seId: number }) {
                 : data.excessUses.filter((u) => !u.reversedAt).map((u) => (
                     <span key={u.id} className="mr-2">
                       {u.seCurrency} {u.seAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} on{" "}
-                      <Link href={docHref(u.target.kind, u.target.id)} className="text-primary hover:underline">{u.target.number}</Link>
+                      <Link href={docHref(u.target.kind, u.target.id)} className="text-primary hover:underline">{docLabel(u.target)}</Link>
                     </span>
                   ))}
             </li>
@@ -94,7 +95,7 @@ function DocDetail({ kind, id }: { kind: DocKind; id: number }) {
     <Card className="rounded-2xl">
       <CardHeader className="pb-2">
         <CardTitle>
-          <Link href={docHref(kind, id)} className="font-mono hover:underline">{data.number}</Link>
+          <Link href={docHref(kind, id)} className="hover:underline">{docLabel(data)}</Link>
         </CardTitle>
         <CardDescription>{[data.title, data.raised && `raised ${data.raised}`].filter(Boolean).join(" · ")}</CardDescription>
       </CardHeader>
@@ -203,10 +204,10 @@ export default function ReconcilePage() {
               <button key={d.id} type="button" onClick={() => setDocId(d.id)}
                 className={`w-full px-4 py-3 text-left hover:bg-muted/50 ${docId === d.id ? "bg-muted" : ""}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-medium">{d.number}</span>
+                  <span className="font-medium">{docLabel(d)}</span>
                   <StatusBadge status={d.status} label={d.statusLabel} />
                 </div>
-                <div className="truncate text-xs text-muted-foreground">{d.title}</div>
+                {d.kind === "PFI" && <div className="truncate text-xs text-muted-foreground">{d.title}</div>}
                 <div className="text-xs font-mono">
                   {d.outstanding.USD || d.outstanding.NGN ? `needs ${moneyText(d.outstanding)}` : `value ${moneyText(d.originalValue)}`}
                   {(d.availableExcess.USD > 0 || d.availableExcess.NGN > 0) && ` · excess ${moneyText(d.availableExcess)}`}

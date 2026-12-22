@@ -82,7 +82,7 @@ export function useCancelPaymentAdvice() {
 export type FlowStep = { key: string; label: string; done: boolean; date: string | null; ref: string | null; href: string | null; note: string | null };
 export type FlowInvoice = { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number; number: string; se: { id: number; number: string } | null; steps: FlowStep[] };
 export type DocumentFlow = {
-  origin: { kind: "WCC" | "PFI"; id: number; number: string; date: string | null; sent: string | null; href: string } | null;
+  origin: { kind: "WCC" | "PFI"; id: number; number: string; title?: string; date: string | null; sent: string | null; href: string } | null;
   ses: { id: number; number: string; date: string | null; href: string; invoices: FlowInvoice[] }[];
   loose: FlowInvoice[];
   stages: string[];

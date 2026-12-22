@@ -18,6 +18,7 @@ import {
   type ExcessMove,
   type SePosition,
 } from "@/api-client";
+import { docLabel } from "@/lib/wcc-label";
 import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,7 @@ function UseExcessDialog({ se, kind, open, onClose }: { se: SePosition; kind: Do
     if (!(n > 0)) return errorDialog({ title: "Amount missing", message: "Enter an amount above zero." });
     try {
       await use.mutateAsync({ seId: se.id, targetKind: kind, targetId: target.id, seCurrency: seCur, targetCurrency: targetCur, amount: n, note });
-      toast({ title: `Excess of SE ${se.seNumber} used on ${target.number}` });
+      toast({ title: `Excess of SE ${se.seNumber} used on ${docLabel(target)}` });
       onClose();
     } catch (err) {
       errorDialog({ title: "Not saved", message: apiErrorMessage(err) });
@@ -88,7 +89,7 @@ function UseExcessDialog({ se, kind, open, onClose }: { se: SePosition; kind: Do
               <SelectContent>
                 {(targets ?? []).map((t) => (
                   <SelectItem key={t.id} value={String(t.id)}>
-                    {t.number} · needs {moneyText(t.outstanding)}
+                    {docLabel(t)} · needs {moneyText(t.outstanding)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -159,8 +160,8 @@ function MoveLine({ m, here }: { m: ExcessMove; here: { kind: DocKind; id: numbe
       <span className={m.reversedAt ? "line-through" : ""}>
         <Badge variant="outline" className="mr-2">{incoming ? "Received" : "Used"}</Badge>
         {m.seCurrency} {recMoney(m.seAmount)} of SE <Link href={`/reconcile?se=${m.seId}`} className="font-mono text-primary hover:underline">{m.seNumber}</Link>
-        {m.source && <> (issued against <Link href={docHref(m.source.kind, m.source.id)} className="text-primary hover:underline">{m.source.number}</Link>)</>}
-        {" "}covered <Link href={docHref(m.target.kind, m.target.id)} className="text-primary hover:underline">{m.target.number}</Link>
+        {m.source && <> (issued against <Link href={docHref(m.source.kind, m.source.id)} className="text-primary hover:underline">{docLabel(m.source)}</Link>)</>}
+        {" "}covered <Link href={docHref(m.target.kind, m.target.id)} className="text-primary hover:underline">{docLabel(m.target)}</Link>
         {m.seCurrency !== m.targetCurrency && ` (${m.targetCurrency} ${recMoney(m.targetAmount)} at ${recMoney(m.fxRate)})`}
         <span className="text-muted-foreground"> · {new Date(m.createdAt).toLocaleDateString()}</span>
         {m.note && <span className="text-muted-foreground"> · {m.note}</span>}
@@ -219,7 +220,7 @@ export function ReconcileDocPanel({ view, compact }: { view: DocView; compact?: 
       </div>
 
       <div className="space-y-2">
-        <p className="text-sm font-medium">SEs issued against {view.number} ({view.ses.length})</p>
+        <p className="text-sm font-medium">SEs issued against {docLabel(view)} ({view.ses.length})</p>
         {view.ses.length === 0 && <p className="text-sm text-muted-foreground">No SE yet.</p>}
         {view.ses.map((s) => {
           const hasFree = s.excessAvailable.USD > 0 || s.excessAvailable.NGN > 0;
@@ -236,7 +237,7 @@ export function ReconcileDocPanel({ view, compact }: { view: DocView; compact?: 
                 <span>Invoiced: {s.invoicedOn ?? "not yet"}{s.invoices.length ? ` (${s.invoices.map((i) => i.invoiceNumber).join(", ")})` : ""}</span>
                 <span>SE value: {moneyText(s.value)}</span>
                 <span>Invoiced value: {moneyText(s.invoicedValue)}</span>
-                <span>Covers {view.number}: {moneyText(s.allocated)}</span>
+                <span>Covers {docLabel(view)}: {moneyText(s.allocated)}</span>
                 <span>Excess: {moneyText(s.excess, "none")}</span>
                 {(s.excessUsed.USD > 0 || s.excessUsed.NGN > 0) && <span>Excess used: {moneyText(s.excessUsed)}</span>}
                 {(s.excess.USD > 0 || s.excess.NGN > 0) && <span className="text-foreground">Available: {moneyText(s.excessAvailable, "none")}</span>}

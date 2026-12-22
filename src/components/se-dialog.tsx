@@ -55,11 +55,15 @@ export function SeDialog({
   const { data: wccsRes } = useListWccs();
   const clients = list(clientsRes);
   const wccs = list(wccsRes);
+  const [reason, setReason] = useState("");
+  // an invoiced SE moved to another WCC: a correction, with a reason kept in its history
+  const correcting = !!entry?.wccId && String(entry.wccId) !== form.wccId && ((entry as any).invoices?.length ?? 0) > 0;
   const [form, setForm] = useState<Form>({
     seNumber: "", clientId: "", wccId: "", poNumber: "", amountUsd: "", amountNgn: "", seDate: "", notes: "",
   });
 
   useEffect(() => {
+    setReason("");
     if (!open) return;
     const fixedWcc = wccId ? wccs.find((w) => w.id === wccId) : null;
     setForm({
@@ -93,6 +97,10 @@ export function SeDialog({
         return;
       }
     }
+    if (correcting && !reason.trim()) {
+      errorDialog({ title: "Say why", message: "This SE is already invoiced. Say why its WCC link was wrong before moving it." });
+      return;
+    }
     try {
       const saved = await save.mutateAsync({
         id: entry?.id,
@@ -105,7 +113,8 @@ export function SeDialog({
           amountNgn: num(form.amountNgn),
           seDate: form.seDate || null,
           notes: form.notes,
-        },
+          ...(correcting ? { correctionReason: reason.trim() } : {}),
+        } as any,
       });
       toast({ title: entry ? `SE ${saved.seNumber} saved` : `SE ${saved.seNumber} added` });
       onOpenChange(false);
@@ -176,6 +185,15 @@ export function SeDialog({
                 ))}
               </SelectContent>
             </Select>
+            {correcting && (
+              <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-2">
+                <p className="text-xs text-amber-800">
+                  This SE is already invoiced. Moving it corrects a wrong link: say why. It is kept in the SE's history.
+                  Needs an approver or admin.
+                </p>
+                <Input placeholder="For example: linked to the wrong WCC by mistake" value={reason} onChange={(e) => setReason(e.target.value)} />
+              </div>
+            )}
           </div>
           <div className="space-y-1">
             <Label className="text-xs">PO number</Label>

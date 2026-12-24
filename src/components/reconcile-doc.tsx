@@ -118,7 +118,7 @@ function UseExcessDialog({ se, kind, open, onClose }: { se: SePosition; kind: Do
           </div>
           {seCur !== targetCur && (
             <p className="text-xs text-muted-foreground">
-              {target?.fxRate ? `Converted at ₦${recMoney(target.fxRate)} per $1 (the receiving WCC's rate).` : "The receiving document has no exchange rate, so one currency can't cover the other."}
+              {target?.fxRate ? `Converted at ₦${recMoney(target.fxRate)} per $1 (the receiving WCC's rate).` : "The receiving WCC has no rate of its own, so the rate of this SE's own WCC is used."}
             </p>
           )}
           <div className="space-y-1">

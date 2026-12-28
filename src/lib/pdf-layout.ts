@@ -1,3 +1,4 @@
+import { COMPANY_DEFAULTS, type CompanyProfile, type Office } from "@/lib/business";
 import jsPDF from "jspdf";
 
 export const PAGE_WIDTH = 210;
@@ -66,35 +67,27 @@ export function ensureSpace(doc: jsPDF, y: number, needed: number, layout: PageL
   return layout.topY;
 }
 
-function drawLetterhead(doc: jsPDF, logoDataUrl: string | null) {
-  const y = 15;
+function drawOffice(doc: jsPDF, office: Office | undefined, x: number, y: number) {
+  if (!office) return;
   doc.setFont("times", "italic");
+  doc.setTextColor(0, 0, 0);
+  (office.lines || []).slice(0, 4).forEach((line, i) => doc.text(line, x, y + i * 4));
+  if (office.email) {
+    doc.text("Email: ", x, y + 16);
+    doc.setTextColor(0, 0, 255);
+    doc.textWithLink(office.email, x + 9, y + 16, { url: `mailto:${office.email}` });
+    doc.setTextColor(0, 0, 0);
+  } else if (office.extra) {
+    doc.setFont("times", "bold");
+    doc.text(office.extra, x, y + 16);
+  }
+}
+
+function drawLetterhead(doc: jsPDF, logoDataUrl: string | null, company: CompanyProfile) {
+  const y = 15;
   doc.setFontSize(9);
-  doc.setTextColor(0, 0, 0);
-
-  const leftLines = [
-    "Plot 7C Elf Road, Off Mother Cat,",
-    "Trans Amadi Ind. Layout",
-    "Port Harcourt, Rivers State. Nigeria",
-    "Tel: +234(0)8152778561",
-  ];
-  leftLines.forEach((line, i) => doc.text(line, MARGIN_X, y + i * 4));
-
-  doc.text("Email: ", MARGIN_X, y + 16);
-  doc.setTextColor(0, 0, 255);
-  doc.textWithLink("info@unitermintl.com", MARGIN_X + 9, y + 16, { url: "mailto:info@unitermintl.com" });
-  doc.setTextColor(0, 0, 0);
-
-  const rightColumnX = PAGE_WIDTH - MARGIN_X - 40;
-  const rightLines = [
-    "No. 13A Anifowoshe Street",
-    "Off Adeola Odeku Street,",
-    "Victoria Island (V/I), Lagos",
-    "+234(0)8152778561",
-  ];
-  rightLines.forEach((line, i) => doc.text(line, rightColumnX, y + i * 4));
-  doc.setFont("times", "bold");
-  doc.text("RC: 504498", rightColumnX, y + 4 * 4);
+  drawOffice(doc, company.offices[0], MARGIN_X, y);
+  drawOffice(doc, company.offices[1], PAGE_WIDTH - MARGIN_X - 40, y);
 
   if (logoDataUrl) {
     const logoW = 24;
@@ -106,7 +99,7 @@ function drawLetterhead(doc: jsPDF, logoDataUrl: string | null) {
   doc.line(MARGIN_X, y + 20, PAGE_WIDTH - MARGIN_X, y + 20);
 }
 
-function drawFooter(doc: jsPDF, layout: PageLayout) {
+function drawFooter(doc: jsPDF, layout: PageLayout, company: CompanyProfile) {
   doc.setDrawColor(255, 153, 0);
   doc.setLineWidth(0.4);
   doc.line(MARGIN_X, layout.footerLineY, PAGE_WIDTH - MARGIN_X, layout.footerLineY);
@@ -114,16 +107,19 @@ function drawFooter(doc: jsPDF, layout: PageLayout) {
   doc.setFont("times", "bold");
   doc.setFontSize(6);
   doc.setTextColor(0, 0, 0);
-  doc.text("Directors: Dr. Obioha Okoroafor, Engr. Austin Omobhude", MARGIN_X, layout.directorsY);
-  doc.text("UNL-ADMIN-FM-01 Rev.: 4 16-07-2026", PAGE_WIDTH - MARGIN_X, layout.revisionY, { align: "right" });
+  doc.text(company.directorsLine || "", MARGIN_X, layout.directorsY);
+  doc.text(company.formRevision || "", PAGE_WIDTH - MARGIN_X, layout.revisionY, { align: "right" });
 }
 
-/** Call once, after all content is drawn. Stamps letterhead + footer on every page. */
-export function decoratePages(doc: jsPDF, logoDataUrl: string | null, layout: PageLayout) {
+/**
+ * Call once, after all content is drawn. Stamps letterhead + footer on every page.
+ * `company`: the settings from loadCompanyProfile() (letterhead lines, directors, form revision).
+ */
+export function decoratePages(doc: jsPDF, logoDataUrl: string | null, layout: PageLayout, company: CompanyProfile = COMPANY_DEFAULTS) {
   const total = doc.getNumberOfPages();
   for (let i = 1; i <= total; i++) {
     doc.setPage(i);
-    drawLetterhead(doc, logoDataUrl);
-    drawFooter(doc, layout);
+    drawLetterhead(doc, logoDataUrl, company);
+    drawFooter(doc, layout, company);
   }
 }

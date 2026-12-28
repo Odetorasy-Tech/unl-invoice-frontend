@@ -64,10 +64,10 @@ const NoteRow = memo(function NoteRow({
       </td>
       <td className="p-2" onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-end gap-0.5 transition-opacity focus-within:opacity-100 xl:opacity-0 xl:group-hover:opacity-100">
-          <Button asChild variant="ghost" size="icon" className="h-8 w-8" title="Edit">
+          <Button aria-label="Edit" asChild variant="ghost" size="icon" className="h-8 w-8" title="Edit">
             <Link href={`/debit-notes/${note.id}/edit`}><Pencil className="h-4 w-4" /></Link>
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive" title="Delete" onClick={() => onDelete(row)}>
+          <Button aria-label="Delete" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive" title="Delete" onClick={() => onDelete(row)}>
             <Trash2 className="h-4 w-4" />
           </Button>
         </div>
@@ -206,7 +206,7 @@ export default function DebitNoteList() {
     <div className="flex flex-col gap-5 pb-24">
       <div className="flex flex-col justify-between gap-2 md:flex-row md:items-center md:gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl flex items-center gap-2">
             <Banknote className="h-6 w-6 text-primary" />
             Debit Notes
           </h1>

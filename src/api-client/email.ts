@@ -1,5 +1,7 @@
 // Hooks for the new backend endpoints: default bank accounts per client,
 // email settings, per-client email templates, and sending documents by email.
+import { refreshAfterChange } from "./refresh";
+import { runAsJob } from "./jobs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { customFetch, friendlyHttpMessage } from "./custom-fetch";
 import { getListClientsQueryKey } from "./generated/api";
@@ -201,8 +203,11 @@ export type EmailDraft = {
   body: string;
   templateId: number | null;
   unknownPlaceholders: string[];
-  attachments: { filename: string; supportingDocuments: string[] }[];
+  attachments: { documentId?: number | null; filename: string; supportingDocuments: string[] }[];
 };
+
+/** A PDF package made in the browser and uploaded; the server sends this file as-is. */
+export type PrebuiltAttachment = { documentId: number; objectPath: string };
 
 export type EmailSendResult = { status: "SENT"; logId: number; to: string[]; cc: string[]; warnings: string[] };
 
@@ -232,8 +237,9 @@ export function useSendDocumentEmail(target: EmailTarget) {
       subject: string;
       body: string;
       markAsSent: boolean;
+      attachments?: PrebuiltAttachment[];
     }) =>
-      customFetch<EmailSendResult>(emailPath(target), {
+      runAsJob<EmailSendResult>(emailPath(target), {
         method: "POST",
         body: JSON.stringify({
           ...data,
@@ -241,7 +247,7 @@ export function useSendDocumentEmail(target: EmailTarget) {
         }),
       }),
     // Sending to the client can fill in the sent date, so refresh everything.
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -309,8 +315,9 @@ export function useRequestApproval(target: EmailTarget) {
       body: string;
       markAsSent: boolean;
       note?: string;
+      attachments?: PrebuiltAttachment[];
     }) =>
-      customFetch<EmailApproval>(`${emailPath(target)}/request-approval`, {
+      runAsJob<EmailApproval>(`${emailPath(target)}/request-approval`, {
         method: "POST",
         body: JSON.stringify({
           ...data,
@@ -343,8 +350,8 @@ export function useApprove() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, data }: { id: number; data: { to?: string[]; cc?: string[]; subject?: string; body?: string; note?: string } }) =>
-      customFetch<EmailApproval>(`/api/approvals/${id}/approve`, { method: "POST", body: JSON.stringify(data) }),
-    onSuccess: () => qc.invalidateQueries(),
+      runAsJob<EmailApproval>(`/api/approvals/${id}/approve`, { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -357,7 +364,7 @@ export function useApproveMany() {
     mutationFn: async ({ ids, onProgress }: { ids: number[]; onProgress?: (done: number) => void }) => {
       const all: ApproveManyResult[] = [];
       for (let i = 0; i < ids.length; i += 4) {
-        const res = await customFetch<{ results: ApproveManyResult[] }>("/api/approvals/send", {
+        const res = await runAsJob<{ results: ApproveManyResult[] }>("/api/approvals/send", {
           method: "POST",
           body: JSON.stringify({ ids: ids.slice(i, i + 4) }),
         });
@@ -366,7 +373,7 @@ export function useApproveMany() {
       }
       return all;
     },
-    onSettled: () => qc.invalidateQueries(),
+    onSettled: () => refreshAfterChange(qc),
   });
 }
 

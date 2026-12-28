@@ -303,7 +303,7 @@ function RateRow({ locationId, rate, clientUsesWcc }: { locationId: number; rate
         </Badge>
       </TableCell>
       <TableCell>
-        <Button variant="ghost" size="icon" onClick={() => setEditing(true)}>
+        <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setEditing(true)}>
           <Pencil className="h-4 w-4" />
         </Button>
       </TableCell>
@@ -718,10 +718,10 @@ function SplitRow({
       </TableCell>
       <TableCell>
         <div className="flex gap-1">
-          <Button variant="ghost" size="icon" onClick={() => setEditing(true)}>
+          <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => setEditing(true)}>
             <Pencil className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" onClick={handleDelete} disabled={deleteSplit.isPending}>
+          <Button aria-label="Delete" variant="ghost" size="icon" onClick={handleDelete} disabled={deleteSplit.isPending}>
             <Trash2 className="h-4 w-4" />
           </Button>
         </div>
@@ -1054,7 +1054,7 @@ function DeleteLocationButton({ location }: { location: Location }) {
   };
 
   return (
-    <Button variant="ghost" size="icon" onClick={handleDelete} disabled={deleteLocation.isPending}>
+    <Button aria-label="Delete" variant="ghost" size="icon" onClick={handleDelete} disabled={deleteLocation.isPending}>
       <Trash2 className="h-4 w-4" />
     </Button>
   );
@@ -1238,13 +1238,13 @@ export function LocationsTab() {
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" onClick={() => openEdit(loc)} title="Edit">
+                      <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => openEdit(loc)} title="Edit">
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" onClick={() => openDuplicate(loc)} title="Duplicate">
+                      <Button aria-label="Duplicate" variant="ghost" size="icon" onClick={() => openDuplicate(loc)} title="Duplicate">
                         <Copy className="h-4 w-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" onClick={() => openDetail(loc.id)} title="Rates & pricing">
+                      <Button aria-label="Rates & pricing" variant="ghost" size="icon" onClick={() => openDetail(loc.id)} title="Rates & pricing">
                         <Settings2 className="h-4 w-4" />
                       </Button>
                       <DeleteLocationButton location={loc} />

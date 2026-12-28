@@ -26,6 +26,7 @@ import {
 } from "@/api-client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { SapCheckBadge } from "@/components/sap-check-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -495,7 +496,7 @@ function PendingPostings() {
                 <TableRow key={`${r.documentType}:${r.documentId}`}>
                   <TableCell className="font-medium">{r.invoiceNumber}</TableCell>
                   <TableCell>
-                    <Badge variant={r.status === "POSTED" ? "secondary" : r.status === "FAILED" ? "destructive" : "outline"}>{r.status}</Badge>
+                    <Badge variant={r.status === "POSTED" ? "secondary" : r.status === "FAILED" ? "destructive" : "outline"} className={r.status === "CHECK_SAP" ? "border-amber-500 text-amber-700" : undefined}>{r.status === "CHECK_SAP" ? "Check SAP" : r.status}</Badge>
                   </TableCell>
                   <TableCell className="text-sm">{r.salesOrderId ?? r.message}</TableCell>
                 </TableRow>
@@ -543,7 +544,9 @@ function PendingPostings() {
                   <TableCell className="max-w-[360px] truncate" title={r.description}>{r.description}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">{r.currency} {money(r.amount)}</TableCell>
                   <TableCell>
-                    {r.postingStatus === "UPLOADED" ? (
+                    {r.sapSendState ? (
+                      <SapCheckBadge documentType={r.documentType} id={r.id} invoiceNumber={r.invoiceNumber} state={r.sapSendState} />
+                    ) : r.postingStatus === "UPLOADED" ? (
                       <Badge variant="secondary">Batch #{r.uploadBatchId}</Badge>
                     ) : (
                       <Badge variant="outline">Not in SAP</Badge>

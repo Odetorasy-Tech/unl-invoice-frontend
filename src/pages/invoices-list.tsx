@@ -1,484 +1,322 @@
-import { memo, useMemo, useState } from "react";
-import { useLocation } from "wouter";
-import { ArrowUpRight, CircleDollarSign, Copy as CopyIcon, FileText, MapPin, ReceiptText, SlidersHorizontal, Trash2 } from "lucide-react";
-
+// All invoices: normal and location invoices, pro formas and debit notes in one list.
+// The API filters, sorts, counts and totals; only the page on screen is loaded (/api/documents).
+import { useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link, useLocation } from "wouter";
+import { Copy as CopyIcon, FileText, MapPin, MoreHorizontal, Plus, ReceiptText, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import {
-  useListInvoices, useListLocationInvoices, useListDebitNotes, useGetInvoiceSummary, useListClients,
-  useDeleteInvoice, useDeleteLocationInvoice, useDeleteDebitNote,
-  type Invoice, type DebitNote,
+  customFetch,
+  refreshAfterChange,
+  useDeleteDebitNote,
+  useDeleteInvoice,
+  useDeleteLocationInvoice,
+  useListClients,
 } from "@/api-client";
+import { useQueryClient } from "@tanstack/react-query";
+import { BulkInvoiceDialog } from "@/components/bulk-invoice-dialog";
+import { ConfirmDelete } from "@/components/list/ConfirmDelete";
+import { ActiveFilters, EmptyState, Highlight, ListPagination, SearchBox, SortHeader, type FilterChip } from "@/components/list/ListParts";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-
 import { useListView } from "@/hooks/use-list-view";
-import { ActiveFilters, CountTabs, EmptyState, Highlight, ListPagination, ResultSummary, SearchBox, SortHeader, ariaSortFor, type FilterChip } from "@/components/list/ListParts";
-import { ConfirmDelete } from "@/components/list/ConfirmDelete";
-import { compareText, dayOf, formatDay, inDayRange, makeHaystack, matchesTerms, sortRows, sumByCurrency, toTime } from "@/lib/list-utils";
-import { currencySymbol, fmtMoney, toNum } from "@/lib/invoice-utils";
+import { formatDay } from "@/lib/list-utils";
+import { cn } from "@/lib/utils";
+import { STAGE_STYLE } from "@/lib/stages";
 
-type DocumentKind = "NORMAL" | "LOCATION" | "REIMBURSABLE" | "DEBIT_NOTE";
-
-interface InvoiceDocument {
+type Kind = "INVOICE" | "LOCATION" | "PROFORMA" | "DEBIT_NOTE";
+type DocRow = {
+  kind: Kind;
   id: number;
-  kind: DocumentKind;
   number: string;
-  clientId?: number;
-  clientName?: string;
-  clientCode?: string;
-  period?: string;
+  clientCode: string;
+  clientName: string;
+  sub: string;
+  date: string;
+  dueDate: string | null;
   currency: string;
   total: number;
-  /** The document's OWN date (invoice date / debit-note date) — this is what the list sorts & filters by. */
-  date: string;
-  createdAt: string;
   paid: boolean;
-  sentDate?: string | null;
-  rejectedDate?: string | null;
-  resubmittedDate?: string | null;
-  status?: string;
+  stage: keyof typeof STAGE_STYLE;
   href: string;
-}
-
-interface Row {
-  doc: InvoiceDocument;
-  ts: number;
-  createdTs: number;
-  day: string;
-  trackingTs: number;
-  hay: string;
-}
-
-const KIND_LABEL: Record<DocumentKind, string> = {
-  NORMAL: "Normal", LOCATION: "Location", REIMBURSABLE: "Reimbursable", DEBIT_NOTE: "Debit note",
+};
+type Page = {
+  rows: DocRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<Kind | "ALL", number>;
+  totals: Record<string, { amount: number; count: number }>;
 };
 
-const STATUS_OPTIONS = [
+const KINDS: { value: "ALL" | Kind; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "INVOICE", label: "Invoices" },
+  { value: "LOCATION", label: "Location" },
+  { value: "PROFORMA", label: "Pro forma" },
+  { value: "DEBIT_NOTE", label: "Debit notes" },
+];
+const KIND_LABEL: Record<Kind, string> = { INVOICE: "Invoice", LOCATION: "Location invoice", PROFORMA: "Pro forma", DEBIT_NOTE: "Debit note" };
+const STATUSES = [
   { value: "ALL", label: "Any status" },
   { value: "UNPAID", label: "Unpaid" },
-  { value: "PAID", label: "Paid" },
+  { value: "OVERDUE", label: "Overdue" },
   { value: "NOT_SENT", label: "Not sent yet" },
   { value: "SENT", label: "Sent" },
   { value: "REJECTED", label: "Rejected" },
-] as const;
-
-// MUST be module-level (stable identity) — useListView depends on them.
+  { value: "CHECK_SAP", label: "Check SAP" },
+  { value: "PAID", label: "Paid" },
+];
+// module-level (stable identity): useListView depends on them
 const DEFAULT_FILTERS = { kind: "ALL", client: "ALL", status: "ALL", from: "", to: "", min: "", max: "" };
 const DEFAULT_SORT = { key: "date", dir: "desc" } as const;
+const SYMBOL: Record<string, string> = { NGN: "₦", USD: "$" };
+const money = (cur: string, n: number) =>
+  `${SYMBOL[cur] ?? `${cur} `}${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
-
-function isReimbursableInvoice(invoice: Invoice) {
-  const c = invoice as Invoice & Record<string, unknown>;
-  return c.isReimbursable === true || c.reimbursable === true || c.kind === "REIMBURSABLE" || c.type === "REIMBURSABLE";
+function useDebounced<T>(value: T, ms = 300) {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = window.setTimeout(() => setV(value), ms);
+    return () => window.clearTimeout(t);
+  }, [value, ms]);
+  return v;
 }
 
-function matchesStatus(d: InvoiceDocument, status: string) {
-  switch (status) {
-    case "PAID": return d.paid;
-    case "UNPAID": return !d.paid;
-    case "NOT_SENT": return !d.paid && !d.sentDate;
-    case "SENT": return !!d.sentDate;
-    case "REJECTED": return !!d.rejectedDate;
-    default: return true;
-  }
+function KindIcon({ kind }: { kind: Kind }) {
+  const Icon = kind === "LOCATION" ? MapPin : kind === "DEBIT_NOTE" ? ReceiptText : FileText;
+  return <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />;
 }
-
-const COMPARATORS: Record<string, (a: Row, b: Row) => number> = {
-  document: (a, b) => compareText(a.doc.number, b.doc.number),
-  client: (a, b) => compareText(a.doc.clientName || a.doc.clientCode, b.doc.clientName || b.doc.clientCode),
-  type: (a, b) => compareText(KIND_LABEL[a.doc.kind], KIND_LABEL[b.doc.kind]),
-  date: (a, b) => a.ts - b.ts,
-  tracking: (a, b) => a.trackingTs - b.trackingTs,
-  amount: (a, b) => a.doc.total - b.doc.total,
-};
-// same date? the one created last comes first
-const TIE_BREAK = (a: Row, b: Row) => b.createdTs - a.createdTs || b.doc.id - a.doc.id;
-
-const GRID = "lg:grid-cols-[minmax(250px,1.7fr)_1fr_.8fr_.8fr_.9fr] 2xl:grid-cols-[minmax(250px,1.5fr)_1.1fr_.8fr_.8fr_1.1fr_.9fr]";
-
-const DocRow = memo(function DocRow({
-  row, terms, onOpen, onCopy, onDelete,
-}: { row: Row; terms: string[]; onOpen: (href: string) => void; onCopy: (id: number) => void; onDelete: (d: InvoiceDocument) => void }) {
-  const d = row.doc;
-  const canCopy = d.kind === "NORMAL" || d.kind === "REIMBURSABLE";
-  return (
-    <div
-      tabIndex={0}
-      onClick={() => onOpen(d.href)}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return; // ignore keys pressed on inner buttons
-        if (e.key === "Enter") onOpen(d.href);
-        else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); onDelete(d); }
-      }}
-      className={`group grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-4 transition-colors hover:bg-muted/40 focus:bg-muted/60 focus:outline-none focus:ring-1 focus:ring-ring lg:gap-4 lg:px-5 ${GRID}`}
-    >
-      <div className="col-span-2 min-w-0 lg:col-span-1">
-        <div className="flex items-center gap-2">
-          {d.kind === "LOCATION" ? <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" />
-            : d.kind === "DEBIT_NOTE" ? <ReceiptText className="h-4 w-4 shrink-0 text-muted-foreground" />
-            : <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />}
-          <span className="truncate font-semibold"><Highlight text={d.number} terms={terms} /></span>
-          <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-opacity lg:hidden [@media(hover:hover)]:xl:opacity-0 [@media(hover:hover)]:xl:group-hover:opacity-100" />
-          <div className="ml-auto flex items-center transition-opacity focus-within:opacity-100 [@media(hover:hover)]:xl:opacity-0 [@media(hover:hover)]:xl:group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
-            {canCopy && (
-              <button type="button" title="Copy this invoice" aria-label={`Copy invoice ${d.number}`} onClick={() => onCopy(d.id)}
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground">
-                <CopyIcon className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <button type="button" title="Delete" aria-label={`Delete ${d.number}`} onClick={() => onDelete(d)}
-              className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-        <div className="mt-1 pl-6 text-xs text-muted-foreground lg:hidden">
-          {d.clientName || d.clientCode || "No client"}{d.period ? ` · ${d.period}` : ""} · {formatDay(d.date)}
-        </div>
-      </div>
-
-      <div className="hidden min-w-0 lg:block">
-        <p className="truncate text-sm"><Highlight text={d.clientName || d.clientCode || "—"} terms={terms} /></p>
-        {d.period && <p className="truncate text-xs text-muted-foreground"><Highlight text={d.period} terms={terms} /></p>}
-      </div>
-
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <Badge variant="secondary" className="font-medium">{KIND_LABEL[d.kind]}</Badge>
-        <Badge variant={d.paid ? "default" : "outline"} className={d.paid ? "" : "text-destructive"}>{d.paid ? "Paid" : "Unpaid"}</Badge>
-      </div>
-
-      <div className="hidden text-sm text-muted-foreground lg:block">{formatDay(d.date)}</div>
-
-      <div className="hidden flex-col gap-0.5 text-[11px] 2xl:flex">
-        {d.sentDate && <div className="flex items-center gap-1.5 text-blue-600/80 dark:text-blue-400"><span className="w-[42px] font-medium">Sent:</span><span>{formatDay(d.sentDate)}</span></div>}
-        {d.rejectedDate && <div className="flex items-center gap-1.5 text-destructive"><span className="w-[42px] font-medium">Rej:</span><span>{formatDay(d.rejectedDate)}</span></div>}
-        {d.resubmittedDate && <div className="flex items-center gap-1.5 text-amber-600/80 dark:text-amber-500"><span className="w-[42px] font-medium">Resub:</span><span>{formatDay(d.resubmittedDate)}</span></div>}
-        {!d.sentDate && !d.rejectedDate && !d.resubmittedDate && <span className="text-muted-foreground">—</span>}
-      </div>
-
-      <div className="text-right">
-        <p className="whitespace-nowrap font-semibold">{currencySymbol(d.currency)}{fmtMoney(d.total)}</p>
-        <p className="text-[10px] uppercase text-muted-foreground">{d.currency}</p>
-      </div>
-    </div>
-  );
-});
 
 export default function Invoices() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-
-  const { data: invoicesResponse, isLoading: loadingInvoices, refetch: refetchInvoices } = useListInvoices();
-  const { data: locationResponse, isLoading: loadingLocations, refetch: refetchLocations } = useListLocationInvoices();
-  const { data: debitNotesResponse, isLoading: loadingDebitNotes, refetch: refetchDebitNotes } = useListDebitNotes();
-  const { data: summary } = useGetInvoiceSummary();
-  const { data: clientsResponse } = useListClients();
-
-  const deleteInvoice = useDeleteInvoice();
-  const deleteLocationInvoice = useDeleteLocationInvoice();
-  const deleteDebitNote = useDeleteDebitNote();
-
-  const clients = useMemo(() => (Array.isArray(clientsResponse) ? clientsResponse : []), [clientsResponse]);
-
-  const rows: Row[] = useMemo(() => {
-    const clientById = new Map(clients.map((c) => [c.id, c]));
-    const invoices = Array.isArray(invoicesResponse) ? invoicesResponse : [];
-    const locations = Array.isArray(locationResponse) ? locationResponse : [];
-    const notes = Array.isArray(debitNotesResponse) ? debitNotesResponse : [];
-
-    const docs: InvoiceDocument[] = [
-      ...invoices.map((invoice): InvoiceDocument => {
-        const x = invoice as any;
-        return {
-          id: invoice.id,
-          kind: isReimbursableInvoice(invoice) ? "REIMBURSABLE" : "NORMAL",
-          number: invoice.invoiceNumber,
-          clientId: invoice.clientId,
-          clientCode: clientById.get(invoice.clientId)?.code,
-          clientName: clientById.get(invoice.clientId)?.name,
-          period: invoice.period,
-          currency: invoice.currency,
-          total: toNum(invoice.total),
-          date: x.invoiceDate || invoice.createdAt,
-          createdAt: invoice.createdAt,
-          paid: x.paid === true,
-          sentDate: x.sentDate, rejectedDate: x.rejectedDate, resubmittedDate: x.resubmittedDate,
-          status: x.status as string | undefined,
-          href: `/invoices/${invoice.id}`,
-        };
-      }),
-      ...locations.map((invoice): InvoiceDocument => {
-        const x = invoice as any;
-        return {
-          id: invoice.id,
-          kind: "LOCATION",
-          number: invoice.invoiceNumber,
-          clientId: invoice.clientId,
-          clientName: invoice.clientName,
-          clientCode: clientById.get(invoice.clientId)?.code,
-          period: invoice.period,
-          currency: invoice.currency,
-          total: toNum(invoice.total),
-          date: x.invoiceDate || invoice.createdAt,
-          createdAt: invoice.createdAt,
-          paid: x.paid === true,
-          sentDate: x.sentDate, rejectedDate: x.rejectedDate, resubmittedDate: x.resubmittedDate,
-          status: x.status as string | undefined,
-          href: `/location-invoices/${invoice.id}`,
-        };
-      }),
-      ...notes.map((note): InvoiceDocument => {
-        const x = note as DebitNote & Record<string, unknown>;
-        const client = clientById.get(x.clientId as number);
-        return {
-          id: note.id,
-          kind: "DEBIT_NOTE",
-          number: text(x.debitNoteNumber) || text(x.noteNumber) || text(x.number) || `DN-${note.id}`,
-          clientId: x.clientId as number | undefined,
-          clientName: text(x.clientName) || client?.name,
-          clientCode: text(x.clientCode) || client?.code,
-          period: text(x.period) || undefined,
-          currency: text(x.currency) || "NGN",
-          total: toNum(x.total ?? x.amount ?? x.totalAmount),
-          date: text(x.date) || text(x.createdAt),
-          createdAt: text(x.createdAt) || text(x.date),
-          paid: x.paid === true,
-          sentDate: x.sentDate as string | undefined,
-          rejectedDate: x.rejectedDate as string | undefined,
-          resubmittedDate: x.resubmittedDate as string | undefined,
-          status: text(x.status) || undefined,
-          // App.tsx registers /debit-notes/:id (the old "/debit-note/:id" link 404'd)
-          href: `/debit-notes/${note.id}`,
-        };
-      }),
-    ];
-
-    return docs.map((doc) => ({
-      doc,
-      ts: toTime(doc.date) || toTime(doc.createdAt),
-      createdTs: toTime(doc.createdAt),
-      day: dayOf(doc.date) || dayOf(doc.createdAt),
-      trackingTs: Math.max(toTime(doc.sentDate), toTime(doc.rejectedDate), toTime(doc.resubmittedDate)),
-      hay: makeHaystack(doc.number, doc.clientName, doc.clientCode, doc.period, doc.status, doc.currency, KIND_LABEL[doc.kind], doc.paid ? "paid" : "unpaid"),
-    }));
-  }, [invoicesResponse, locationResponse, debitNotesResponse, clients]);
-
-  const loading = loadingInvoices || loadingLocations || loadingDebitNotes;
-
+  const qc = useQueryClient();
   const view = useListView({ defaultSort: DEFAULT_SORT, defaultFilters: DEFAULT_FILTERS, defaultPageSize: 25 });
   const { filters, terms } = view;
+  const q = useDebounced(view.search);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [toDelete, setToDelete] = useState<DocRow | null>(null);
 
-  // everything except the kind tab, so the tab counts respond to search/other filters
-  const baseFiltered = useMemo(() => {
-    const min = filters.min !== "" ? Number(filters.min) : null;
-    const max = filters.max !== "" ? Number(filters.max) : null;
-    return rows.filter((r) => {
-      const d = r.doc;
-      if (filters.client !== "ALL" && d.clientId !== undefined && String(d.clientId) !== filters.client) return false;
-      if (!matchesStatus(d, filters.status)) return false;
-      if (min !== null && !Number.isNaN(min) && d.total < min) return false;
-      if (max !== null && !Number.isNaN(max) && d.total > max) return false;
-      if (!inDayRange(r.day, filters.from, filters.to)) return false;
-      return terms.length === 0 || matchesTerms(r.hay, terms);
-    });
-  }, [rows, filters.client, filters.status, filters.min, filters.max, filters.from, filters.to, terms]);
+  const { data: clientsResponse } = useListClients();
+  const clients = useMemo(() => (Array.isArray(clientsResponse) ? clientsResponse : []), [clientsResponse]);
 
-  const kindCounts = useMemo(() => {
-    const c: Record<string, number> = { ALL: baseFiltered.length, NORMAL: 0, LOCATION: 0, REIMBURSABLE: 0, DEBIT_NOTE: 0 };
-    for (const r of baseFiltered) c[r.doc.kind]++;
-    return c;
-  }, [baseFiltered]);
+  const params = new URLSearchParams({
+    kind: filters.kind,
+    status: filters.status,
+    page: String(view.page),
+    pageSize: String(view.pageSize),
+    sort: `${view.sort.dir === "desc" ? "-" : ""}${view.sort.key}`,
+  });
+  if (q.trim()) params.set("q", q.trim());
+  if (filters.client !== "ALL") params.set("clientId", filters.client);
+  for (const k of ["from", "to", "min", "max"] as const) if (filters[k]) params.set(k, filters[k]);
+  const query = params.toString();
 
-  const filtered = useMemo(
-    () => (filters.kind === "ALL" ? baseFiltered : baseFiltered.filter((r) => r.doc.kind === filters.kind)),
-    [baseFiltered, filters.kind],
-  );
-  const sorted = useMemo(() => sortRows(filtered, view.sort, COMPARATORS, TIE_BREAK), [filtered, view.sort]);
-  const pageInfo = view.paginateRows(sorted);
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
+    queryKey: ["documents", query],
+    queryFn: () => customFetch<Page>(`/api/documents?${query}`),
+    placeholderData: keepPreviousData,
+  });
 
-  const totalsByCurrency = useMemo(() => sumByCurrency(filtered, (r) => r.doc.currency, (r) => r.doc.total), [filtered]);
-
-  const overallCounts = useMemo(() => ({
-    all: rows.length,
-    normal: rows.filter((r) => r.doc.kind === "NORMAL").length,
-    location: rows.filter((r) => r.doc.kind === "LOCATION").length,
-  }), [rows]);
-
-  // ── delete ──
-  const [toDelete, setToDelete] = useState<InvoiceDocument | null>(null);
-  const deleting = deleteInvoice.isPending || deleteLocationInvoice.isPending || deleteDebitNote.isPending;
+  const deleteInvoice = useDeleteInvoice();
+  const deleteLocation = useDeleteLocationInvoice();
+  const deleteDebitNote = useDeleteDebitNote();
+  const deleting = deleteInvoice.isPending || deleteLocation.isPending || deleteDebitNote.isPending;
   const confirmDelete = async () => {
     if (!toDelete) return;
     try {
-      if (toDelete.kind === "NORMAL" || toDelete.kind === "REIMBURSABLE") { await deleteInvoice.mutateAsync({ id: toDelete.id }); await refetchInvoices(); }
-      else if (toDelete.kind === "LOCATION") { await deleteLocationInvoice.mutateAsync({ id: toDelete.id }); await refetchLocations(); }
-      else { await deleteDebitNote.mutateAsync({ id: toDelete.id }); await refetchDebitNotes(); }
+      if (toDelete.kind === "LOCATION") await deleteLocation.mutateAsync({ id: toDelete.id });
+      else if (toDelete.kind === "DEBIT_NOTE") await deleteDebitNote.mutateAsync({ id: toDelete.id });
+      else await deleteInvoice.mutateAsync({ id: toDelete.id });
       toast({ title: `${toDelete.number} deleted` });
-    } catch (error) {
-      console.error("Failed to delete document", error);
-      toast({ title: "Could not delete document", variant: "destructive" });
+      await refreshAfterChange(qc);
+    } catch (err) {
+      toast({ title: "Could not delete", description: err instanceof Error ? err.message : "Try again.", variant: "destructive" });
     } finally {
       setToDelete(null);
     }
   };
 
-  // ── chips ──
-  const clientLabel = clients.find((c) => String(c.id) === filters.client)?.name;
-  const statusLabel = STATUS_OPTIONS.find((s) => s.value === filters.status)?.label;
-  const chips: FilterChip[] = [
-    filters.kind !== "ALL" && { key: "kind", label: `Type: ${KIND_LABEL[filters.kind as DocumentKind] ?? filters.kind}`, onRemove: () => view.setFilter("kind", "ALL") },
-    filters.client !== "ALL" && { key: "client", label: `Client: ${clientLabel ?? filters.client}`, onRemove: () => view.setFilter("client", "ALL") },
-    filters.status !== "ALL" && { key: "status", label: `Status: ${statusLabel}`, onRemove: () => view.setFilter("status", "ALL") },
-    (filters.min || filters.max) && { key: "amt", label: `Amount ${filters.min || "0"} – ${filters.max || "∞"}`, onRemove: () => { view.setFilter("min", ""); view.setFilter("max", ""); } },
-    (filters.from || filters.to) && { key: "date", label: `Dated ${filters.from || "…"} → ${filters.to || "…"}`, onRemove: () => { view.setFilter("from", ""); view.setFilter("to", ""); } },
-  ].filter(Boolean) as FilterChip[];
-  const popoverCount = [filters.min || filters.max, filters.from || filters.to].filter(Boolean).length;
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const from = data && data.total ? (data.page - 1) * data.pageSize + 1 : 0;
+  const to = data ? Math.min(data.total, data.page * data.pageSize) : 0;
+  const clientName = (id: string) => clients.find((c) => String(c.id) === id)?.code ?? id;
 
-  const headCls = "text-[11px] font-semibold text-muted-foreground";
+  const chips: FilterChip[] = [
+    filters.client !== "ALL" && { key: "client", label: `Client: ${clientName(filters.client)}`, onRemove: () => view.setFilter("client", "ALL") },
+    filters.status !== "ALL" && { key: "status", label: STATUSES.find((s) => s.value === filters.status)?.label ?? filters.status, onRemove: () => view.setFilter("status", "ALL") },
+    (filters.from || filters.to) && { key: "date", label: `Dated ${filters.from || "…"} to ${filters.to || "…"}`, onRemove: () => { view.setFilter("from", ""); view.setFilter("to", ""); } },
+    (filters.min || filters.max) && { key: "amount", label: `Total ${filters.min || "0"} to ${filters.max || "any"}`, onRemove: () => { view.setFilter("min", ""); view.setFilter("max", ""); } },
+  ].filter(Boolean) as FilterChip[];
+  const moreCount = [filters.from || filters.to, filters.min || filters.max].filter(Boolean).length;
 
   return (
-    <div className="space-y-5 pb-8">
-      <div className="flex flex-col gap-2 md:gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="flex flex-col gap-5">
+      <BulkInvoiceDialog open={bulkOpen} onOpenChange={setBulkOpen} />
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground"><FileText className="h-4 w-4" />Financial documents</div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Invoices</h1>
-          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">Invoices, location invoices, reimbursables and debit notes in one register — newest first.</p>
+          <h1 className="text-3xl font-semibold leading-tight tracking-tight md:text-[40px]">
+            All <span className="font-accent text-primary">invoices</span>
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">Invoices, location invoices, pro formas and debit notes in one list.</p>
         </div>
-      </div>
-
-      {/* KPI cards */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div className="min-w-0 rounded-2xl border bg-card p-3 sm:p-4">
-          <div className="flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Documents</span><FileText className="h-4 w-4 text-muted-foreground" /></div>
-          <p className="mt-2 text-xl font-bold sm:text-2xl">{overallCounts.all}</p>
-          <p className="text-xs text-muted-foreground">{overallCounts.normal} normal · {overallCounts.location} location</p>
+        <div className="flex flex-wrap gap-2.5">
+          <Button variant="outline" className="h-11" onClick={() => setBulkOpen(true)}>
+            <Upload className="h-4 w-4" /> Upload sheet
+          </Button>
+          <Link href="/invoices/new" className="flex h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-brand-foreground hover:opacity-90">
+            <Plus className="h-4 w-4" /> New invoice
+          </Link>
         </div>
-        <div className="min-w-0 rounded-2xl border bg-card p-3 sm:p-4">
-          <div className="flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Total value</span><CircleDollarSign className="h-4 w-4 text-muted-foreground" /></div>
-          <p className="mt-2 break-words text-base font-bold tabular-nums sm:text-xl 2xl:text-2xl">{currencySymbol("NGN")}{fmtMoney(summary?.totalAmountNGN)}</p>
-          <p className="text-xs text-muted-foreground">Invoice summary · NGN</p>
+      </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[1.25rem] border border-card-border bg-card p-2.5">
+        <div role="tablist" aria-label="Document kind" className="flex flex-wrap gap-1 rounded-full bg-muted p-1">
+          {KINDS.map((k) => {
+            const on = filters.kind === k.value;
+            return (
+              <button key={k.value} type="button" role="tab" aria-selected={on} onClick={() => view.setFilter("kind", k.value)}
+                className={cn("h-9 rounded-full px-3.5 text-[13px] font-medium transition-colors", on ? "bg-brand font-semibold text-brand-foreground" : "text-muted-foreground hover:text-foreground")}>
+                {k.label} <span className="tabular-nums opacity-80">{data?.counts?.[k.value] ?? ""}</span>
+              </button>
+            );
+          })}
         </div>
-        <div className="min-w-0 rounded-2xl border bg-card p-3 sm:p-4">
-          <div className="flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Paid</span><Badge variant="secondary">{summary?.totalPaid ?? 0}</Badge></div>
-          <p className="mt-2 text-xl font-bold sm:text-2xl">{summary?.totalPaid ?? 0}</p>
-          <p className="text-xs text-muted-foreground">Across invoice records</p>
-        </div>
-        <div className="min-w-0 rounded-2xl border bg-card p-3 sm:p-4">
-          <div className="flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Unpaid</span><Badge variant="destructive">{summary?.totalUnpaid ?? 0}</Badge></div>
-          <p className="mt-2 text-xl font-bold sm:text-2xl">{summary?.totalUnpaid ?? 0}</p>
-          <p className="text-xs text-muted-foreground">Needs attention</p>
-        </div>
-      </div>
-
-      <CountTabs
-        value={filters.kind as "ALL" | DocumentKind}
-        onChange={(v) => view.setFilter("kind", v)}
-        tabs={[
-          { value: "ALL", label: "All", count: kindCounts.ALL },
-          { value: "NORMAL", label: "Normal", count: kindCounts.NORMAL },
-          { value: "LOCATION", label: "Location", count: kindCounts.LOCATION },
-          { value: "REIMBURSABLE", label: "Reimbursable", count: kindCounts.REIMBURSABLE },
-          { value: "DEBIT_NOTE", label: "Debit notes", count: kindCounts.DEBIT_NOTE },
-        ]}
-      />
-
-      {/* Search + filters */}
-      <div className="grid grid-cols-4 gap-2 rounded-2xl border bg-card p-3 md:flex md:flex-row md:flex-wrap md:gap-3 xl:flex-nowrap">
-        <SearchBox className="order-1 col-span-3 min-w-0 md:order-none md:min-w-[220px] md:flex-1" value={view.search} onChange={view.setSearch} placeholder="Search number, client, period, status…" shortPlaceholder="Search documents" />
-
-        <Select value={filters.client} onValueChange={(v) => view.setFilter("client", v)}>
-          <SelectTrigger className="order-3 col-span-2 h-10 w-full rounded-xl md:w-[210px] md:order-none"><SelectValue placeholder="All clients" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All clients</SelectItem>
-            {clients.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.name} ({c.code})</SelectItem>)}
-          </SelectContent>
-        </Select>
-
-        <Select value={filters.status} onValueChange={(v) => view.setFilter("status", v)}>
-          <SelectTrigger className="order-4 col-span-2 h-10 w-full rounded-xl md:w-[150px] md:order-none"><SelectValue /></SelectTrigger>
-          <SelectContent>{STATUS_OPTIONS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
-        </Select>
-
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="outline" className="order-2 col-span-1 h-10 gap-2 rounded-xl px-0 sm:px-4 md:order-none">
-              <SlidersHorizontal className="h-4 w-4" /><span className="sr-only sm:not-sr-only">Filters</span>
-              {popoverCount > 0 && <Badge className="h-5 min-w-5 rounded-full px-1 text-[10px]">{popoverCount}</Badge>}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-[min(310px,calc(100vw-2rem))] space-y-4">
-            <div className="space-y-2">
-              <Label className="text-xs">Value range</Label>
-              <div className="flex items-center gap-2">
-                <Input type="number" placeholder="Min" value={filters.min} onChange={(e) => view.setFilter("min", e.target.value)} className="h-9 rounded-lg" />
-                <span className="text-xs text-muted-foreground">to</span>
-                <Input type="number" placeholder="Max" value={filters.max} onChange={(e) => view.setFilter("max", e.target.value)} className="h-9 rounded-lg" />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full min-w-[220px] sm:w-64">
+            <SearchBox value={view.search} onChange={view.setSearch} placeholder="Number, client, PO, SE" />
+          </div>
+          <Select value={filters.client} onValueChange={(v) => view.setFilter("client", v)}>
+            <SelectTrigger className="h-10 w-[150px] rounded-full" aria-label="Client"><SelectValue placeholder="Client" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">Any client</SelectItem>
+              {clients.map((c) => <SelectItem key={c.id} value={String(c.id)}>{c.code} · {c.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={filters.status} onValueChange={(v) => view.setFilter("status", v)}>
+            <SelectTrigger className="h-10 w-[150px] rounded-full" aria-label="Status"><SelectValue /></SelectTrigger>
+            <SelectContent>{STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
+          </Select>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className="h-10">
+                <SlidersHorizontal className="h-4 w-4" /> More{moreCount ? ` (${moreCount})` : ""}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72 space-y-3 rounded-2xl">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1"><Label htmlFor="f-from">Dated from</Label><Input id="f-from" type="date" value={filters.from} onChange={(e) => view.setFilter("from", e.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor="f-to">to</Label><Input id="f-to" type="date" value={filters.to} onChange={(e) => view.setFilter("to", e.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor="f-min">Total from</Label><Input id="f-min" inputMode="decimal" value={filters.min} onChange={(e) => view.setFilter("min", e.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor="f-max">to</Label><Input id="f-max" inputMode="decimal" value={filters.max} onChange={(e) => view.setFilter("max", e.target.value)} /></div>
               </div>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-xs">Document date between</Label>
-              <div className="flex items-center gap-2">
-                <Input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => view.setFilter("from", e.target.value)} className="h-9 rounded-lg" />
-                <span className="text-xs text-muted-foreground">to</span>
-                <Input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => view.setFilter("to", e.target.value)} className="h-9 rounded-lg" />
-              </div>
-            </div>
-          </PopoverContent>
-        </Popover>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <ActiveFilters chips={chips} search={view.search} onClearSearch={() => view.setSearch("")} onClearAll={view.clearAll} />
-        <ResultSummary shown={sorted.length} total={rows.length} noun="document" loading={loading && rows.length === 0} />
-      </div>
-
-      {/* Register */}
-      <div className="overflow-hidden rounded-2xl border bg-card">
-        <div className={`hidden gap-4 border-b bg-muted/30 px-5 py-3 lg:grid ${GRID}`}>
-          <span className={headCls} aria-sort={ariaSortFor(view.sort, "document")}><SortHeader label="Document" sortKey="document" sort={view.sort} onSort={view.toggleSort} /></span>
-          <span className={headCls} aria-sort={ariaSortFor(view.sort, "client")}><SortHeader label="Client" sortKey="client" sort={view.sort} onSort={view.toggleSort} /></span>
-          <span className={headCls} aria-sort={ariaSortFor(view.sort, "type")}><SortHeader label="Type" sortKey="type" sort={view.sort} onSort={view.toggleSort} /></span>
-          <span className={headCls} aria-sort={ariaSortFor(view.sort, "date")}><SortHeader label="Date" sortKey="date" sort={view.sort} onSort={view.toggleSort} firstDir="desc" /></span>
-          <span className={`${headCls} hidden 2xl:block`} aria-sort={ariaSortFor(view.sort, "tracking")}><SortHeader label="Tracking" sortKey="tracking" sort={view.sort} onSort={view.toggleSort} firstDir="desc" /></span>
-          <span className={`${headCls} text-right`} aria-sort={ariaSortFor(view.sort, "amount")}><SortHeader label="Amount" sortKey="amount" sort={view.sort} onSort={view.toggleSort} firstDir="desc" align="right" /></span>
+            </PopoverContent>
+          </Popover>
         </div>
+      </div>
 
-        {loading && rows.length === 0 ? (
-          <div className="divide-y">{[1, 2, 3, 4, 5].map((n) => <div key={n} className="h-20 animate-pulse bg-muted/20" />)}</div>
-        ) : pageInfo.pageRows.length === 0 ? (
-          <EmptyState
-            icon={<FileText className="h-8 w-8" />}
-            title={rows.length === 0 ? "No documents yet" : "No documents found"}
-            hint={rows.length === 0 ? "Create your first invoice to get started." : "Try a different word, or clear the filters."}
-            action={rows.length > 0 ? <Button variant="outline" size="sm" onClick={view.clearAll}>Clear search & filters</Button> : undefined}
-          />
-        ) : (
-          <div className="divide-y">
-            {pageInfo.pageRows.map((r) => (
-              <DocRow key={`${r.doc.kind}-${r.doc.id}`} row={r} terms={terms} onOpen={setLocation} onCopy={(id) => setLocation(`/invoices/${id}/copy`)} onDelete={setToDelete} />
-            ))}
+      <ActiveFilters chips={chips} search={view.search} onClearSearch={() => view.setSearch("")} onClearAll={view.clearAll} />
+
+      {data && data.total > 0 && (
+        <p className="px-1 text-sm text-muted-foreground">
+          Matching:{" "}
+          {Object.entries(data.totals).map(([cur, t], i) => (
+            <span key={cur}>{i > 0 && " · "}<b className="font-semibold text-foreground">{money(cur, t.amount)}</b> in {t.count}</span>
+          ))}
+        </p>
+      )}
+
+      {isError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+          The list could not load.
+          <Button variant="outline" size="sm" onClick={() => refetch()}>Try again</Button>
+        </div>
+      )}
+
+      <section aria-label="Documents" aria-busy={isFetching} className="overflow-hidden rounded-[1.25rem] border border-card-border bg-card">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-sm">
+            <thead className="bg-muted/50">
+              <tr className="text-left text-xs text-muted-foreground">
+                <th className="px-4 py-3 font-medium"><SortHeader label="Number" sortKey="number" sort={view.sort} onSort={view.toggleSort} /></th>
+                <th className="px-2 py-3 font-medium"><SortHeader label="Client" sortKey="client" sort={view.sort} onSort={view.toggleSort} /></th>
+                <th className="px-2 py-3 font-medium"><SortHeader label="Date" sortKey="date" sort={view.sort} onSort={view.toggleSort} firstDir="desc" /></th>
+                <th className="px-2 py-3 font-medium uppercase tracking-wider">Due</th>
+                <th className="px-2 py-3 font-medium uppercase tracking-wider">Stage</th>
+                <th className="px-2 py-3 text-right font-medium"><SortHeader label="Total" sortKey="total" sort={view.sort} onSort={view.toggleSort} firstDir="desc" align="right" /></th>
+                <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading &&
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i} className="border-t border-border"><td colSpan={7} className="px-4 py-3"><Skeleton className="h-9 rounded-lg" /></td></tr>
+                ))}
+              {data?.rows.map((r) => {
+                const overdue = !r.paid && r.dueDate && r.dueDate < new Date().toISOString().slice(0, 10);
+                return (
+                  <tr key={`${r.kind}-${r.id}`} className="cursor-pointer border-t border-border transition-colors hover:bg-muted/40" onClick={() => setLocation(r.href)}>
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2">
+                        <KindIcon kind={r.kind} />
+                        <Link href={r.href} onClick={(e) => e.stopPropagation()} className="font-medium hover:text-primary hover:underline">
+                          <Highlight text={r.number} terms={terms} />
+                        </Link>
+                      </div>
+                      <p className="mt-0.5 pl-6 text-xs text-muted-foreground">{KIND_LABEL[r.kind]}{r.sub ? ` · ${r.sub}` : ""}</p>
+                    </td>
+                    <td className="px-2 py-3.5" title={r.clientName}><Highlight text={r.clientCode || r.clientName || "–"} terms={terms} /></td>
+                    <td className="px-2 py-3.5 text-muted-foreground">{formatDay(r.date)}</td>
+                    <td className={cn("px-2 py-3.5", overdue ? "font-medium text-red-600 dark:text-red-400" : "text-muted-foreground")}>
+                      {r.dueDate ? `${formatDay(r.dueDate)}${overdue ? " · overdue" : ""}` : "–"}
+                    </td>
+                    <td className="px-2 py-3.5">
+                      <span className={cn("rounded-full px-2.5 py-1 text-xs font-medium", STAGE_STYLE[r.stage]?.className)}>
+                        {r.kind === "PROFORMA" ? "Pro forma" : STAGE_STYLE[r.stage]?.label}
+                      </span>
+                    </td>
+                    <td className="px-2 py-3.5 text-right font-medium tabular-nums">{money(r.currency, r.total)}</td>
+                    <td className="px-4 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="outline" size="icon" aria-label={`Actions for ${r.number}`}><MoreHorizontal className="h-4 w-4" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onSelect={() => setLocation(r.href)}>Open</DropdownMenuItem>
+                          {(r.kind === "INVOICE" || r.kind === "PROFORMA") && (
+                            <DropdownMenuItem onSelect={() => setLocation(`/invoices/${r.id}/copy`)}><CopyIcon className="mr-2 h-4 w-4" />Copy</DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setToDelete(r)}>
+                            <Trash2 className="mr-2 h-4 w-4" />Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {data && data.total === 0 && (
+          <div className="p-6">
+            <EmptyState icon={<FileText className="h-6 w-6" />} title={view.hasActive ? "Nothing matches these filters" : "No invoices yet"}
+              hint={view.hasActive ? "Clear a filter or search for something else." : "Create one with New invoice."} />
           </div>
         )}
-
-        {totalsByCurrency.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t bg-muted/30 px-5 py-3 text-xs">
-            <span className="text-muted-foreground">Matching documents (all pages):</span>
-            {totalsByCurrency.map(([cur, sum]) => (
-              <span key={cur} className="font-mono font-semibold">{currencySymbol(cur)}{fmtMoney(sum)} <span className="font-normal text-muted-foreground">{cur}</span></span>
-            ))}
+        {data && data.total > 0 && (
+          <div className="border-t border-border px-4 py-3">
+            <ListPagination page={data.page} totalPages={totalPages} total={data.total} from={from} to={to}
+              pageSize={view.pageSize} pageSizes={view.pageSizes} onPage={view.setPage} onPageSize={view.setPageSize} />
           </div>
         )}
-      </div>
-
-      <ListPagination
-        page={pageInfo.page} totalPages={pageInfo.totalPages} total={pageInfo.total} from={pageInfo.from} to={pageInfo.to}
-        pageSize={view.pageSize} pageSizes={view.pageSizes} onPage={view.setPage} onPageSize={view.setPageSize}
-      />
+      </section>
 
       <ConfirmDelete noun="document" label={toDelete?.number ?? null} pending={deleting} onConfirm={confirmDelete} onCancel={() => setToDelete(null)} />
     </div>

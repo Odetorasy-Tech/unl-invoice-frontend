@@ -84,7 +84,7 @@ export function BulkInvoiceDialog({ open, onOpenChange }: { open: boolean; onOpe
         )}
 
         {result && (result.warnings?.length ?? 0) > 0 && (
-          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
             <p className="mb-1 font-medium">Possible duplicates. Check before creating.</p>
             <ul className="list-disc space-y-0.5 pl-5">
               {result.warnings!.slice(0, 30).map((w) => <li key={w}>{w}</li>)}
@@ -111,8 +111,8 @@ export function BulkInvoiceDialog({ open, onOpenChange }: { open: boolean; onOpe
                     <TableCell>{p.clientCode}</TableCell>
                     <TableCell className="font-mono text-xs">
                       {p.invoiceNumber}{p.invoiceCount > 1 ? ` (+${p.invoiceCount - 1})` : ""}
-                      {p.proforma && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] text-violet-700">PF</span>}
-                      {(p.possibleDuplicates?.length ?? 0) > 0 && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] text-amber-800">dup?</span>}
+                      {p.proforma && <span className="ml-1 rounded bg-violet-100 px-1 text-[10px] text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">PF</span>}
+                      {(p.possibleDuplicates?.length ?? 0) > 0 && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">dup?</span>}
                     </TableCell>
                     <TableCell className="text-xs">{p.period}</TableCell>
                     <TableCell className="text-right">{p.lines}</TableCell>

@@ -200,7 +200,7 @@ export function DownloadProgressDialog({
         )}
 
         {state.warnings.length > 0 && (
-          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
             <p className="mb-1 font-medium">Some attachments were skipped:</p>
             <ul className="list-disc pl-4 space-y-0.5">
               {state.warnings.map((w, i) => (

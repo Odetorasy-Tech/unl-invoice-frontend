@@ -71,9 +71,9 @@ export default function DebitNoteEdit() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Link href={`/debit-notes/${id}`}>
-            <Button variant="ghost" size="icon"><ArrowLeft className="h-4 w-4" /></Button>
+            <Button aria-label="Back" variant="ghost" size="icon"><ArrowLeft className="h-4 w-4" /></Button>
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">Edit {debitNote?.debitNoteNumber}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Edit {debitNote?.debitNoteNumber}</h1>
         </div>
         <Button onClick={handleSave} disabled={updateDebitNote.isPending} className="gap-2">
           {updateDebitNote.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

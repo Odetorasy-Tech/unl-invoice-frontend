@@ -1,3 +1,4 @@
+import { clientProfile, loadCompanyProfile, vatLabel } from "@/lib/business";
 import jsPDF from "jspdf";
 import { embedFonts } from "@/lib/pdf-fonts";
 import autoTable from "jspdf-autotable";
@@ -81,13 +82,11 @@ export async function generateLocationInvoicePdfBytes(
   const client = clients.find(c => c.id === invoice.clientId);
   if (!client) throw new Error("Client not found");
 
-  const clientCode = client.code || "";
-  const isHelix = clientCode === "HELIX";
-  const isEsso = clientCode === "ESSO";
-  const isRen = clientCode === "REN";
-  const isSnepco = clientCode === "SNEPCO";
-  const isHPtp = clientCode === "HPTP" || clientCode === "H-PTP";
-  const isRenOrSnepco = isRen || isSnepco;
+  // layout rules come from Settings (company letterhead, VAT; the client's invoice layout)
+  const company = await loadCompanyProfile();
+  const profile = clientProfile(client);
+  // location invoices name the location; a client's own label (e.g. "Vessel:") wins
+  const placeLabel = profile.rigLabel === "Rig/Well Name:" ? "Location Name:" : profile.rigLabel;
 
   // Retrieve optional PO and SE fields
   const poNumber = (invoice as any).poNumber;
@@ -122,7 +121,7 @@ export async function generateLocationInvoicePdfBytes(
 
   // Retrieve dynamic address lines
   const addressLines = client.addressLines ? [...client.addressLines] : [];
-  const attentionLine = "Attention: Accounts Payable Department";
+  const attentionLine = company.attentionLine;
 
   if (!addressLines.some(line => line.includes("Attention:"))) {
     addressLines.push(attentionLine);
@@ -137,14 +136,14 @@ export async function generateLocationInvoicePdfBytes(
   doc.setFont("helvetica", "bold");
   doc.text("TIN Number:", marginX, y + 3);
   doc.setFont("helvetica", "normal");
-  doc.text(isEsso ? "56-2360042" : "03815261-0001", marginX + 28, y + 3);
+  doc.text(profile.tinNumber || company.tinNumber, marginX + 28, y + 3);
 
   doc.setFont("helvetica", "bold");
   doc.text("Contract No:", marginX, y + 8);
   doc.setFont("helvetica", "normal");
   doc.text((invoice as any).contractNo || "", marginX + 28, y + 8);
 
-  if (isEsso || isRenOrSnepco || isHPtp) {
+  if (profile.wellNameInBillTo) {
     doc.setFont("helvetica", "bold");
     doc.text("Well Name:", marginX, y + 13);
     doc.setFont("helvetica", "normal");
@@ -176,13 +175,7 @@ export async function generateLocationInvoicePdfBytes(
     }
     doc.setFont("helvetica", "bold");
     doc.text(
-      isPO
-        ? isEsso
-          ? "PO:"
-          : isRenOrSnepco
-            ? "Po:"
-            : "PO NUMBER:"
-        : "NON PO REF NO:",
+      isPO ? profile.poLabel : "NON PO REF NO:",
       rightColX,
       ry,
     );
@@ -200,23 +193,23 @@ export async function generateLocationInvoicePdfBytes(
   ry += 5;
 
   if (seNumber || invoice.locationName) {
-    if (isEsso && isPO) {
+    if (profile.showSeBesidePo && isPO) {
       doc.setFont("helvetica", "bold");
       doc.text("SE:", rightColX, ry);
       doc.setFont("helvetica", "normal");
       doc.text(String(seNumber || ""), rightColX + 30, ry);
-    } else if (!isEsso && !isRenOrSnepco && !isHPtp) {
+    } else if (!profile.showSeBesidePo && !profile.wellNameInBillTo && placeLabel) {
       doc.setFont("helvetica", "bold");
-      doc.text(isHelix ? "Vessel:" : "Location Name:", rightColX, ry);
+      doc.text(placeLabel, rightColX, ry);
       doc.setFont("helvetica", "normal");
       doc.text(String(invoice.locationName || ""), rightColX + 30, ry);
     }
   }
 
-  y = Math.max(y + (isEsso || isRenOrSnepco || isHPtp ? 15 : 10), ry + 8);
+  y = Math.max(y + (profile.wellNameInBillTo ? 15 : 10), ry + 8);
 
   // Period
-  if (!isSnepco) {
+  if (profile.showPeriod) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.text(`PERIOD: ${invoice.period || ""}`, pageWidth - marginX, y, {
@@ -289,7 +282,7 @@ export async function generateLocationInvoicePdfBytes(
 
   body.push([
     "",
-    { content: "7.5% Vat on Sub Mark Up(PHV21002504498)", styles: { fontStyle: "bold" } },
+    { content: vatLabel(company, (invoice as any).vatRate), styles: { fontStyle: "bold" } },
     "",
     "",
     { content: fmt(invoice.vat), styles: { fontStyle: "bold", halign: "right" } },
@@ -379,7 +372,7 @@ export async function generateLocationInvoicePdfBytes(
 
   // Letterhead + footer on every page
   const logoDataUrl = await loadLogoDataUrl();
-  decoratePages(doc, logoDataUrl, layout);
+  decoratePages(doc, logoDataUrl, layout, company);
 
   return doc.output("arraybuffer");
 }

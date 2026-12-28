@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { loadCompanyProfile } from "@/lib/business";
 import { Link, useLocation } from "wouter";
 import {
-  Activity,
   Banknote,
   ChevronsLeft,
   ChevronsRight,
@@ -18,12 +18,10 @@ import {
   Sun,
   User,
   type LucideIcon,
-  Landmark,
   TrendingUp,
   Upload,
   ShieldCheck,
   Link2,
-  ArrowRightLeft,
   FileQuestion,
   Sheet as SheetIcon,
   Wallet,
@@ -53,27 +51,49 @@ interface NavItem {
   also?: string[];
 }
 
-const MAIN_MENU: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/invoices", label: "Invoices", icon: FileText, also: ["/location-invoices", "/reimbursable"] },
-  { href: "/debit-notes", label: "Debit Notes", icon: ReceiptText },
-  { href: "/tracking", label: "Tracking", icon: Activity },
-  { href: "/postings", label: "Postings & Payments", icon: Landmark },
-  { href: "/receive-payment", label: "Receive Payment", icon: Wallet },
-  { href: "/payment-advices", label: "Payment Advices", icon: Wallet },
-  { href: "/approvals", label: "Approvals", icon: ShieldCheck },
-  { href: "/reports", label: "Reports", icon: TrendingUp },
-  { href: "/wcc", label: "WCC", icon: ClipboardCheck },
-  { href: "/service-entries", label: "Service Entries", icon: Link2 },
-  { href: "/reconcile", label: "Reconcile SE & WCC", icon: ArrowRightLeft },
-  { href: "/proformas", label: "Pro Formas", icon: FileQuestion },
-  { href: "/tracker", label: "Trackers & Reports", icon: SheetIcon },
+// Grouped the way the work flows: the documents you raise, the money that comes back, what you learn from it.
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Overview",
+    items: [
+      { href: "/", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/approvals", label: "Approvals", icon: ShieldCheck },
+    ],
+  },
+  {
+    label: "Documents",
+    items: [
+      { href: "/invoices", label: "Invoices", icon: FileText, also: ["/location-invoices", "/reimbursable"] },
+      { href: "/wcc", label: "WCCs", icon: ClipboardCheck },
+      { href: "/service-entries", label: "Service entries", icon: Link2 },
+      { href: "/proformas", label: "Pro formas", icon: FileQuestion },
+      { href: "/debit-notes", label: "Debit notes", icon: ReceiptText },
+    ],
+  },
+  {
+    label: "Money",
+    items: [
+      // one entry for the payments workspace; its tabs reach the other money pages
+      { href: "/receive-payment", label: "Payments", icon: Wallet, also: ["/payment-advices", "/postings", "/tracking", "/reconcile"] },
+    ],
+  },
+  {
+    label: "Insight",
+    items: [
+      { href: "/reports", label: "Reports", icon: TrendingUp },
+      { href: "/tracker", label: "Trackers", icon: SheetIcon },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/profile", label: "My profile", icon: User },
+    ],
+  },
 ];
-
-const OTHERS: NavItem[] = [
-  { href: "/settings", label: "Settings", icon: Settings },
-  { href: "/profile", label: "My Profile", icon: User },
-];
+const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+const item = (href: string) => ALL_ITEMS.find((i) => i.href === href)!;
 
 // The ONLY place new documents are started from (header button on desktop,
 // round + button on phones). Lists and detail pages have no create buttons.
@@ -168,13 +188,24 @@ function Avatar({ size = "md" }: { size?: "md" | "lg" }) {
   );
 }
 
+/** The UNL hexagon from the logo, for the collapsed menu. */
+function HexMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 40" className={className} aria-hidden="true">
+      <path d="M12 2h24l10 18-10 18H12L2 20z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" />
+      <text x="24" y="25" textAnchor="middle" fontFamily="'Times New Roman', Georgia, serif" fontSize="13" fill="currentColor">UNL</text>
+    </svg>
+  );
+}
+
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
-    <Link href="/" className="flex items-center gap-3 overflow-hidden">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-        <FileText className="h-[18px] w-[18px]" />
-      </span>
-      {!collapsed && <span className="truncate text-lg font-bold tracking-tight">Uniterm</span>}
+    <Link href="/" aria-label="Uniterm Nigeria Limited, dashboard" className="flex items-center overflow-hidden rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      {collapsed ? (
+        <HexMark className="h-9 w-11 text-brand" />
+      ) : (
+        <img src="/unl-logo.png" alt="Uniterm Nigeria Limited" className="h-11 w-auto" />
+      )}
     </Link>
   );
 }
@@ -196,14 +227,14 @@ function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex items-center rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         collapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3 px-3 py-2.5",
         active
-          ? "bg-primary/10 text-primary"
+          ? "bg-sidebar-accent text-sidebar-accent-foreground"
           : "text-sidebar-foreground hover:bg-black/5 hover:text-foreground dark:hover:bg-white/5",
       )}
     >
-      <item.icon className="h-5 w-5 shrink-0" />
+      <item.icon className={cn("h-5 w-5 shrink-0", active && "text-primary")} />
       {!collapsed && <span className="truncate">{item.label}</span>}
     </Link>
   );
@@ -222,7 +253,7 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
       {collapsed ? (
         <div className="mx-auto mb-2 mt-5 h-px w-6 bg-border" aria-hidden />
       ) : (
-        <p className="mb-2 mt-6 px-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="mb-1.5 mt-5 px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
       )}
       <div className="space-y-1">
         {items.map((it) => (
@@ -233,8 +264,9 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
   );
   return (
     <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
-      {section("Main menu", MAIN_MENU)}
-      {section("Others", OTHERS)}
+      {NAV_GROUPS.map((g) => (
+        <React.Fragment key={g.label}>{section(g.label, g.items)}</React.Fragment>
+      ))}
     </nav>
   );
 }
@@ -258,6 +290,10 @@ function CreateMenu({ compact, onBulk }: { compact?: boolean; onBulk: () => void
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  // company settings (VAT, number prefix) used by forms and PDFs: load once after login
+  useEffect(() => {
+    void loadCompanyProfile();
+  }, []);
   const [location, setLocation] = useLocation();
   const canCreate = useHasRole("PREPARER");
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -305,8 +341,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     </Button>
   );
 
-  const bottomItems = [MAIN_MENU[0], MAIN_MENU[1]];
-  const bottomItemsRight = [MAIN_MENU[2]];
+  const bottomItems = [item("/"), item("/invoices")];
+  const bottomItemsRight = [item("/receive-payment")];
 
   const bottomLink = (item: NavItem) => {
     const active = isActive(item);
@@ -336,7 +372,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           collapsed ? "w-[72px]" : "w-[270px]",
         )}
       >
-        <div className={cn("flex h-16 items-center px-4", collapsed ? "justify-center" : "justify-between")}>
+        <div className={cn("flex h-20 items-center px-5", collapsed ? "justify-center px-2" : "justify-between")}>
           <Brand collapsed={collapsed} />
         </div>
         <SidebarNav collapsed={collapsed} />
@@ -361,7 +397,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <SheetContent side="left" className="flex w-[290px] max-w-[85vw] flex-col gap-0 border-r bg-sidebar p-0 [&>button]:right-3 [&>button]:top-4">
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SheetDescription className="sr-only">Main navigation menu</SheetDescription>
-          <div className="flex h-16 items-center px-4">
+          <div className="flex h-20 items-center px-5">
             <Brand />
           </div>
           <SidebarNav onNavigate={() => setDrawerOpen(false)} />
@@ -402,7 +438,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 <Menu className="h-5 w-5" />
               </Button>
-              <h1 className="truncate text-lg font-semibold tracking-tight md:text-xl">{titleFor(location)}</h1>
+              <p className="truncate text-base font-semibold tracking-tight md:text-lg">{titleFor(location)}</p>
             </div>
 
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">

@@ -187,7 +187,7 @@ export function SeDialog({
               </SelectContent>
             </Select>
             {correcting && (
-              <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-2">
+              <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-2 dark:bg-amber-500/15 dark:border-amber-500/30">
                 <p className="text-xs text-amber-800">
                   You are moving this SE off its WCC. Say why the link was wrong: it is kept in the SE's history.
                   If the SE is already invoiced, only an approver or admin can do this.

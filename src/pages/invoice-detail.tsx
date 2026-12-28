@@ -59,7 +59,6 @@ import {
 } from "@/api-client";
 import type { Invoice } from "@/api-client";
 
-import { InvoiceTemplate } from "@/components/InvoiceTemplate";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -91,25 +90,25 @@ import { useQueryClient } from "@tanstack/react-query";
 
 const colorMap = {
   blue: {
-    bg: "bg-blue-100",
+    bg: "bg-blue-100 dark:bg-blue-500/15",
     text: "text-blue-600",
     border: "border-blue-200",
     dot: "bg-blue-500",
   },
   red: {
-    bg: "bg-red-100",
+    bg: "bg-red-100 dark:bg-red-500/15",
     text: "text-red-600",
     border: "border-red-200",
     dot: "bg-red-500",
   },
   amber: {
-    bg: "bg-amber-100",
+    bg: "bg-amber-100 dark:bg-amber-500/15",
     text: "text-amber-600",
     border: "border-amber-200",
     dot: "bg-amber-500",
   },
   green: {
-    bg: "bg-green-100",
+    bg: "bg-green-100 dark:bg-green-500/15",
     text: "text-green-700",
     border: "border-green-200",
     dot: "bg-green-500",
@@ -174,7 +173,7 @@ function DueDateRow({
 
   return (
     <div
-      className={`flex items-center gap-2 text-xs rounded-md px-2.5 py-1.5 mt-2 w-fit ${overdue ? "bg-red-50 text-red-600 border border-red-200" : "bg-muted/50 text-muted-foreground"}`}
+      className={`flex items-center gap-2 text-xs rounded-md px-2.5 py-1.5 mt-2 w-fit ${overdue ? "bg-red-50 text-red-600 border border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30" : "bg-muted/50 text-muted-foreground"}`}
     >
       {overdue ? (
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -264,7 +263,6 @@ export default function InvoiceDetail() {
   const dl = useDownloadProgress("Rendering invoice");
   const isDownloading = dl.isRunning;
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const printRef = useRef<HTMLDivElement>(null);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(e.target.files ?? []);
@@ -431,12 +429,6 @@ export default function InvoiceDetail() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 pb-20">
-      <div className="absolute h-0 w-0 overflow-hidden opacity-0">
-        <div ref={printRef} className="w-[210mm]">
-          <InvoiceTemplate invoice={invoice} />
-        </div>
-      </div>
-
       <DetailHeader
         backHref={isProforma ? "/proformas" : "/invoices"}
         backLabel="Back to invoices"

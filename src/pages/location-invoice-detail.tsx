@@ -34,7 +34,7 @@ import { EmailHistory } from "@/components/email-history";
 import { SapChoicesCard } from "@/components/sap-choices-card";
 import { SupportingDocuments, type SupportingDoc } from "@/components/supporting-documents";
 import { ConfirmDelete } from "@/components/list/ConfirmDelete";
-import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
+import { attachDocuments, toDocInput, uploadFile, uploadFilesConcurrently } from "@/lib/upload-documents";
 import {
   AmountHero, DetailBody, DetailCard, DetailHeader, Field, FieldGrid, PrevNext, ToneBadge, TotalsRows,
   daysBetween, deleteBtnClass, dueHint, prettyDate,
@@ -57,7 +57,6 @@ import {
 } from "@/api-client";
 import type { LocationInvoice } from "@/api-client";
 
-import { LocationInvoiceTemplate } from "@/components/LocationInvoiceTemplate";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -96,25 +95,25 @@ const CATERING_LABELS: Record<string, string> = {
 
 const colorMap = {
   blue: {
-    bg: "bg-blue-100",
+    bg: "bg-blue-100 dark:bg-blue-500/15",
     text: "text-blue-600",
     border: "border-blue-200",
     dot: "bg-blue-500",
   },
   red: {
-    bg: "bg-red-100",
+    bg: "bg-red-100 dark:bg-red-500/15",
     text: "text-red-600",
     border: "border-red-200",
     dot: "bg-red-500",
   },
   amber: {
-    bg: "bg-amber-100",
+    bg: "bg-amber-100 dark:bg-amber-500/15",
     text: "text-amber-600",
     border: "border-amber-200",
     dot: "bg-amber-500",
   },
   green: {
-    bg: "bg-green-100",
+    bg: "bg-green-100 dark:bg-green-500/15",
     text: "text-green-700",
     border: "border-green-200",
     dot: "bg-green-500",
@@ -179,7 +178,7 @@ function DueDateRow({
 
   return (
     <div
-      className={`flex items-center gap-2 text-xs rounded-md px-2.5 py-1.5 mt-2 w-fit ${overdue ? "bg-red-50 text-red-600 border border-red-200" : "bg-muted/50 text-muted-foreground"}`}
+      className={`flex items-center gap-2 text-xs rounded-md px-2.5 py-1.5 mt-2 w-fit ${overdue ? "bg-red-50 text-red-600 border border-red-200 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30" : "bg-muted/50 text-muted-foreground"}`}
     >
       {overdue ? (
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -266,7 +265,6 @@ export default function LocationInvoiceDetail() {
   const dl = useDownloadProgress("Rendering invoice");
   const isDownloading = dl.isRunning;
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const printRef = useRef<HTMLDivElement>(null);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -276,50 +274,8 @@ export default function LocationInvoiceDetail() {
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        let remoteobjectPath = "";
-              let uploadSuccess = false;
-        
-              try {
-                const { uploadURL, objectPath } = (await customFetch(apiUrl("/api/storage/uploads/request-url"), {
-                  method: "POST",
-                  credentials: "include",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
-                })) as { uploadURL: string; objectPath: string };
-        
-                const uploadRes = await fetch(uploadURL, {
-                  method: "PUT",
-                  headers: { "Content-Type": file.type, "x-ms-blob-type": "BlockBlob" },
-                  body: file,
-                });
-        
-                  if (uploadRes.ok) {
-                    remoteobjectPath = objectPath;
-                    uploadSuccess = true;
-                  }
-                }
-               catch (remoteErr) {
-                console.warn("Presigned URL upload unavailable, attempting local fallback...");
-              }
-        
-              if (!uploadSuccess) {
-                const formData = new FormData();
-                formData.append("file", file);
-                formData.append("name", file.name);
-                formData.append("contentType", file.type);
-        
-                const localRes = await fetch(apiUrl("/api/storage/local-objects"), { method: "POST", credentials: "include", body: formData });
-                if (!localRes.ok) {
-                  throw new Error(`Failed to upload ${file.name} to both remote and local storage`);
-                }
-                const localData = await localRes.json();
-                remoteobjectPath = localData.objectPath;
-                uploadSuccess = true;
-              }
-
-        if (!uploadSuccess) {
-          throw new Error(`Failed to upload ${file.name} to both remote and local storage`);
-        }
+        // straight to private storage; a failure stops with a clear message
+        const remoteobjectPath = await uploadFile(file);
 
         await addDocument.mutateAsync({
           id: Number(params.id),
@@ -332,8 +288,7 @@ export default function LocationInvoiceDetail() {
       });
       toast({ title: "Documents uploaded successfully" });
     } catch (err) {
-      console.error(err);
-      toast({ title: "Upload failed", variant: "destructive" });
+      toast({ title: "Upload failed", description: err instanceof Error ? err.message : "Try again.", variant: "destructive" });
     } finally {
       setIsUploading(false);
     }
@@ -490,12 +445,6 @@ export default function LocationInvoiceDetail() {
   const thCls = "p-3";
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6 pb-20">
-      <div className="absolute h-0 w-0 overflow-hidden opacity-0">
-        <div ref={printRef} className="w-[210mm]">
-          <LocationInvoiceTemplate invoice={invoice} />
-        </div>
-      </div>
-
       <DetailHeader
         backHref="/invoices"
         backLabel="Back to location invoices"

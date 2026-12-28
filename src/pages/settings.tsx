@@ -1,3 +1,5 @@
+import { ClientInvoiceLayoutFields, CompanyProfileEditor } from "@/components/settings-business";
+import { clientProfile, type ClientProfile } from "@/lib/business";
 import { useEffect, useState } from "react";
 import {
   useGetCompanySettings,
@@ -67,8 +69,7 @@ import { useLocation } from "wouter";
 
 // ── Company tab ──
 // Deliberately minimal: just a display name for the Settings area itself.
-// This is NOT read by the invoice templates/exports, which keep their own
-// hardcoded "Uniterm Nigeria Limited" branding untouched.
+// The letterhead, TIN and VAT printed on invoices are below it (CompanyProfileEditor).
 function CompanyTab() {
   const { data: settings, isLoading } = useGetCompanySettings();
   const updateSettings = useUpdateCompanySettings();
@@ -102,6 +103,7 @@ function CompanyTab() {
   }
 
   return (
+    <div className="space-y-6">
     <div className="bg-card border rounded-2xl p-6 space-y-4 max-w-md">
       <div className="space-y-2">
         <Label htmlFor="company-name">Company name</Label>
@@ -112,13 +114,14 @@ function CompanyTab() {
           placeholder="e.g. Uniterm Nigeria Limited"
         />
         <p className="text-xs text-muted-foreground">
-          Used within the app only — invoice documents keep their existing
-          branding and are not affected by this.
+          The name used in emails and on screen.
         </p>
       </div>
       <Button onClick={handleSave} disabled={!isDirty || updateSettings.isPending}>
         {updateSettings.isPending ? "Saving..." : "Save"}
       </Button>
+    </div>
+    <CompanyProfileEditor />
     </div>
   );
 }
@@ -171,6 +174,7 @@ function ClientDialog({
   const [usesRigRateBreakdown, setUsesRigRateBreakdown] = useState(client?.usesRigRateBreakdown ?? false);
   const [wccVendorNumber, setWccVendorNumber] = useState(client?.wccVendorNumber || "");
   const [wccAgreementNo, setWccAgreementNo] = useState(client?.wccAgreementNo || "");
+  const [invoiceProfile, setInvoiceProfile] = useState<ClientProfile>(clientProfile(client as any));
 
   useEffect(() => {
     if (open) {
@@ -183,6 +187,7 @@ function ClientDialog({
       setUsesRigRateBreakdown(client?.usesRigRateBreakdown ?? false);
       setWccVendorNumber(client?.wccVendorNumber || "");
       setWccAgreementNo(client?.wccAgreementNo || "");
+      setInvoiceProfile(clientProfile(client as any));
       setDefaultNgn(String(clientDefaultBank(client, "NGN") ?? "none"));
       setDefaultUsd(String(clientDefaultBank(client, "USD") ?? "none"));
     }
@@ -247,7 +252,8 @@ function ClientDialog({
       usesRigRateBreakdown: usesWcc ? usesRigRateBreakdown : false,
       wccVendorNumber: usesWcc ? (wccVendorNumber.trim() || null) : null,
       wccAgreementNo: usesWcc ? (wccAgreementNo.trim() || null) : null,
-    };
+      invoiceProfile,
+    } as any;
 
     try {
       let savedId: number | undefined = client?.id;
@@ -297,7 +303,7 @@ function ClientDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{mode === "create" ? "Add client" : "Edit client"}</DialogTitle>
         </DialogHeader>
@@ -511,6 +517,13 @@ function ClientDialog({
               </div>
             )}
           </div>
+          <details className="rounded-md border p-3">
+            <summary className="cursor-pointer text-sm font-medium">Invoice layout and form defaults</summary>
+            <p className="mt-1 mb-3 text-xs text-muted-foreground">
+              How this client's invoices look and what the invoice form fills in for them.
+            </p>
+            <ClientInvoiceLayoutFields value={invoiceProfile} onChange={setInvoiceProfile} />
+          </details>
         </div>
         <DialogFooter>
           <Button onClick={handleSave} disabled={isPending}>
@@ -575,7 +588,7 @@ function ClientsTab() {
                 {c.usesWcc && <Badge variant="secondary">WCC</Badge>}
               </TableCell>
               <TableCell>
-                <Button variant="ghost" size="icon" onClick={() => openEdit(c)}>
+                <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => openEdit(c)}>
                   <Pencil className="h-4 w-4" />
                 </Button>
               </TableCell>
@@ -889,7 +902,7 @@ function BankAccountsTab() {
                 </Badge>
               </TableCell>
               <TableCell>
-                <Button variant="ghost" size="icon" onClick={() => openEdit(a)}>
+                <Button aria-label="Edit" variant="ghost" size="icon" onClick={() => openEdit(a)}>
                   <Pencil className="h-4 w-4" />
                 </Button>
               </TableCell>

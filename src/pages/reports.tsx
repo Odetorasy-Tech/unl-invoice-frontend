@@ -428,7 +428,7 @@ function RemindersTab() {
                   <TableCell>
                     {r.enabled ? <Badge variant="secondary">On</Badge> : <Badge variant="outline">Off</Badge>}
                     {(r as any).noTemplate && (
-                      <Badge variant="outline" className="ml-1 border-amber-300 bg-amber-50 text-amber-900">No template saved</Badge>
+                      <Badge variant="outline" className="ml-1 border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">No template saved</Badge>
                     )}
                   </TableCell>
                   <TableCell><Button size="sm" variant="ghost" onClick={() => setView(r.clientId)}>Preview</Button></TableCell>

@@ -1,0 +1,36 @@
+name: Frontend checks
+
+# Runs the TypeScript check on every push. It reports problems in the Actions tab without
+# blocking Netlify, until the existing type errors are cleared; then remove
+# "continue-on-error" so a type error stops the merge.
+on:
+  push:
+  pull_request:
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+  # unit tests (src/**/*.test.ts, run by scripts/run-tests.mjs): these must pass
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test

@@ -471,7 +471,7 @@ function Templates() {
           ) : own ? (
             <Badge variant="secondary">This client has its own template</Badge>
           ) : (
-            <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900">
+            <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
               Not saved for this client yet — no email of this kind goes to them until you check the wording and save.
               The text below is the default, as a starting point.
             </Badge>

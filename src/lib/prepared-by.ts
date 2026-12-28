@@ -1,3 +1,4 @@
+import { assetUrl } from "@/lib/asset-url";
 import type { jsPDF } from "jspdf";
 import type { UserListItem } from "@/api-client";
 
@@ -38,7 +39,7 @@ async function loadImage(
   url: string,
 ): Promise<{ dataUrl: string; format: "PNG" | "JPEG" | "WEBP" } | null> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(assetUrl(url), { credentials: "include" });
     if (!res.ok) return null;
     const blob = await res.blob();
     const format =

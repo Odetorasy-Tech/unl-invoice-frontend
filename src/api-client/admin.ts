@@ -1,4 +1,6 @@
 // Users & roles, audit log, reports, reminders and automations.
+import { refreshAfterChange } from "./refresh";
+import { runAsJob } from "./jobs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiUrl, customFetch } from "./custom-fetch";
 import { useCurrentUser, type SafeUser } from "./auth";
@@ -218,7 +220,7 @@ export function useSendReminders() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (data: { clientIds: number[]; minDays?: number | null }) =>
-      customFetch<{ results: ReminderResult[] }>("/api/reminders/send", {
+      runAsJob<{ results: ReminderResult[] }>("/api/reminders/send", {
         method: "POST",
         body: JSON.stringify(data.minDays == null ? { clientIds: data.clientIds } : data),
       }),
@@ -255,8 +257,8 @@ export type JobName = "reminders" | "weekly-report" | "weekly-sap";
 export function useRunJob() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (job: JobName) => customFetch<Record<string, unknown>>(`/api/automation/run/${job}`, { method: "POST" }),
-    onSuccess: () => qc.invalidateQueries(),
+    mutationFn: (job: JobName) => runAsJob<Record<string, unknown>>(`/api/automation/run/${job}`, { method: "POST" }),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -317,19 +319,21 @@ export function useBulkCreateInvoices() {
     mutationFn: async ({ file, dryRun }: { file: File; dryRun: boolean }) => {
       const form = new FormData();
       form.append("file", file);
-      const token = localStorage.getItem("auth_token");
-      const res = await fetch(apiUrl(`/api/invoices/bulk${dryRun ? "?dryRun=true" : ""}`), {
-        method: "POST",
-        credentials: "include",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-        body: form,
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok && !Array.isArray(body.errors)) throw new Error(body.error || body.detail || "Upload failed");
-      return body as BulkInvoiceResult;
+      // runs in the background on the API: a big sheet no longer hits the 26 s proxy limit
+      try {
+        return await runAsJob<BulkInvoiceResult>(`/api/invoices/bulk${dryRun ? "?dryRun=true" : ""}`, {
+          method: "POST",
+          body: form,
+        });
+      } catch (err) {
+        // a sheet with mistakes comes back as a list of errors to show, not as a failure
+        const data = (err as { data?: { errors?: unknown } }).data;
+        if (data && Array.isArray(data.errors)) return data as unknown as BulkInvoiceResult;
+        throw err;
+      }
     },
     onSuccess: (r, v) => {
-      if (!v.dryRun && r.created) qc.invalidateQueries();
+      if (!v.dryRun && r.created) refreshAfterChange(qc);
     },
   });
 }

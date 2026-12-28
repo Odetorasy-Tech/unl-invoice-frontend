@@ -1,6 +1,7 @@
+import { clientProfile, companyNow, vatFraction } from "@/lib/business";
 // Shared invoice helpers. Replaces the copies of getInvoiceCodePrefix / computeNextSeq /
 // MONTHS / totals maths that lived separately in reim-payments, location-invoices-create,
-// invoice-edit, etc.
+// invoice-form, etc.
 
 export const MONTHS = [
   { value: "01", label: "January" },
@@ -63,15 +64,22 @@ export function periodFromDate(isoDate: string): string {
 // ---------------------------------------------------------------------------
 
 export function getInvoiceCodePrefix(clientCode: string): string {
-  return "UNL" + clientCode;
+  return companyNow().numberPrefix + clientCode;
 }
 
-/** UNL<CLIENT>INV<yy><mm>  (SNEPCO omits "INV"). `isoDate` is yyyy-MM-dd. */
-export function buildInvoicePrefix(clientCode: string, isoDate: string): string {
+/**
+ * <prefix><CLIENT>INV<yy><mm>, or without "INV" when the client's number style says so
+ * (Settings -> Clients -> Invoice layout). `isoDate` is yyyy-MM-dd.
+ */
+export function buildInvoicePrefix(
+  clientCode: string,
+  isoDate: string,
+  client?: { invoiceProfile?: unknown } | null,
+): string {
   const [yyyy, mm] = isoDate.split("-");
   const yy = (yyyy || "").slice(-2);
   const base = getInvoiceCodePrefix(clientCode);
-  return clientCode === "SNEPCO" ? `${base}${yy}${mm}` : `${base}INV${yy}${mm}`;
+  return clientProfile(client).numberStyle === "NO_INV" ? `${base}${yy}${mm}` : `${base}INV${yy}${mm}`;
 }
 
 /** Pro forma numbers: "PF" in the middle, e.g. UNLSNEPCOPF261201. */
@@ -125,15 +133,18 @@ export interface TotalsInput {
   /** a set markup value instead of a percentage */
   markupAmount?: unknown;
   applyVatOnSubtotal?: boolean;
+  /** the invoice's own VAT rate (fraction); empty = today's rate from Settings */
+  vatRate?: number | string | null;
 }
 
-export function calcTotals({ lineItems, markupPercent, markupAmount, applyVatOnSubtotal }: TotalsInput) {
+export function calcTotals({ lineItems, markupPercent, markupAmount, applyVatOnSubtotal, vatRate }: TotalsInput) {
+  const rate = vatFraction(companyNow(), vatRate);
   const subTotalA = lineItems.reduce((s, i) => s + toNum(i.qty) * toNum(i.rate), 0);
   const fixed = toNum(markupAmount);
   const serviceCharge = fixed > 0 ? fixed : subTotalA * (toNum(markupPercent) / 100);
   const subTotalB = subTotalA + serviceCharge;
   let vat = 0;
-  if (serviceCharge > 0) vat = serviceCharge * 0.075;
-  else if (applyVatOnSubtotal) vat = subTotalA * 0.075;
+  if (serviceCharge > 0) vat = serviceCharge * rate;
+  else if (applyVatOnSubtotal) vat = subTotalA * rate;
   return { subTotalA, serviceCharge, subTotalB, vat, total: subTotalB + vat };
 }

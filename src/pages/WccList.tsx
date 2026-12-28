@@ -31,7 +31,7 @@ const DEFAULT_FILTERS = { type: "ALL", client: "ALL", from: "", to: "", invoicin
 
 // reconciliation status from the server (invoiced SE value against the WCC value)
 const SE_STATUS: Record<string, { label: string; className: string }> = {
-  RAISED_SENT: { label: "Raised and sent", className: "border-slate-300 text-slate-700" },
+  RAISED_SENT: { label: "Raised and sent", className: "border-border text-muted-foreground" },
   PARTIAL_SE: { label: "Partial SE", className: "border-amber-300 text-amber-700" },
   FULLY_COVERED: { label: "Fully covered", className: "border-green-300 text-green-700" },
   EXCESS: { label: "Excess", className: "border-violet-300 text-violet-700" },
@@ -105,10 +105,10 @@ const WccRow = memo(function WccRow({
       <td className="whitespace-nowrap p-3 text-muted-foreground">{formatDay(wcc.createdAt)}</td>
       <td className="p-2" onClick={(e) => e.stopPropagation()}>
         <div className="flex justify-end gap-0.5 transition-opacity focus-within:opacity-100 xl:opacity-0 xl:group-hover:opacity-100">
-          <Button asChild variant="ghost" size="icon" className="h-8 w-8" title="Edit">
+          <Button aria-label="Edit" asChild variant="ghost" size="icon" className="h-8 w-8" title="Edit">
             <Link href={`/wcc/${wcc.id}/edit`}><Pencil className="h-4 w-4" /></Link>
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive" title="Delete" onClick={() => onDelete(row)}>
+          <Button aria-label="Delete" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive" title="Delete" onClick={() => onDelete(row)}>
             <Trash2 className="h-4 w-4" />
           </Button>
         </div>
@@ -258,7 +258,7 @@ export default function WccList() {
     <div className="flex flex-col gap-5 pb-24">
       <div className="flex flex-col justify-between gap-2 md:flex-row md:items-center md:gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl flex items-center gap-2">
             <ClipboardCheck className="h-6 w-6 text-primary" />
             Work Completion Certificates
           </h1>

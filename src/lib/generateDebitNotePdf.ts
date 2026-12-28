@@ -1,3 +1,4 @@
+import { loadCompanyProfile } from "@/lib/business";
 import jsPDF from "jspdf";
 import { embedFonts } from "@/lib/pdf-fonts";
 import autoTable from "jspdf-autotable";
@@ -39,6 +40,7 @@ export async function generateDebitNotePdfBlob(
   payload: DebitNotePayload,
   users: UserListItem[] = [],
 ): Promise<Blob> {
+  const company = await loadCompanyProfile(); // letterhead and attention line from Settings
   const layout = DEBIT_NOTE_LAYOUT;
   const cur = payload.currency;
   const doc = new jsPDF({
@@ -68,7 +70,7 @@ export async function generateDebitNotePdfBlob(
   doc.setFont("helvetica", "bold");
   doc.text(payload.clientName, marginX, y);
   y += 5;
-  doc.text("Attention: Accounts Payable", marginX, y);
+  doc.text(company.attentionLine.replace(/ Department$/, ""), marginX, y);
   y += 10;
 
   // ── Title ──
@@ -229,7 +231,7 @@ export async function generateDebitNotePdfBlob(
 
   // Letterhead + footer on every page
   const logoDataUrl = await loadLogoDataUrl();
-  decoratePages(doc, logoDataUrl, layout);
+  decoratePages(doc, logoDataUrl, layout, company);
 
   return doc.output("blob");
 }

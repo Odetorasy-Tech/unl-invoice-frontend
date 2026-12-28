@@ -222,7 +222,7 @@ export default function ReceivePaymentPage() {
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6 pb-20">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Receive payment</h1>
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Receive <span className="font-accent text-primary">payment</span></h1>
         <p className="text-sm text-muted-foreground">
           Enter the money, tick the invoices it paid, check the deductions, knock off. No payment advice yet? Log it and
           ask the client for it.
@@ -421,7 +421,7 @@ export default function ReceivePaymentPage() {
                 <div
                   className={cn(
                     "flex justify-between rounded-md px-2 py-1.5 font-semibold",
-                    Math.abs(diff) < 0.01 ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900",
+                    Math.abs(diff) < 0.01 ? "bg-green-50 text-green-800 dark:bg-green-500/15 dark:text-green-300" : "bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300",
                   )}
                 >
                   <span>{Math.abs(diff) < 0.01 ? "Balanced" : diff > 0 ? "Short by" : "Over by"}</span>
@@ -581,7 +581,7 @@ function Waiting({ onPick, activeId }: { onPick: (r: Receipt) => void; activeId:
                   {r.adviceRequestedAt ? `asked ${prettyDate(r.adviceRequestedAt)}` : "not asked yet"}
                 </p>
               </button>
-              <Button
+              <Button aria-label="Ask for the payment advice"
                 variant="ghost" size="icon" className="h-8 w-8" title="Ask for the payment advice"
                 onClick={async () => {
                   try {
@@ -594,7 +594,7 @@ function Waiting({ onPick, activeId }: { onPick: (r: Receipt) => void; activeId:
               >
                 <Mail className="h-4 w-4" />
               </Button>
-              <Button
+              <Button aria-label="Delete"
                 variant="ghost" size="icon" className="h-8 w-8 text-destructive" title="Delete"
                 onClick={async () => {
                   const ok = await confirmDialog({ title: "Delete this logged payment?", description: "Nothing was knocked off with it.", confirmText: "Delete", destructive: true });

@@ -1,4 +1,6 @@
 // Service entries (WCC -> SE -> invoice), WCC excess knock-offs, and pro forma invoices.
+import { refreshAfterChange } from "./refresh";
+import { runAsJob } from "./jobs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiUrl, customFetch } from "./custom-fetch";
 
@@ -172,22 +174,7 @@ export function useWccServiceEntries(wccId: number | undefined) {
   });
 }
 
-export function useApplyWccExcess() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ wccId, data }: { wccId: number; data: { toWccId: number; currency: "USD" | "NGN"; amount: number; note?: string } }) =>
-      customFetch<ExcessApplication>(`/api/wccs/${wccId}/excess`, { method: "POST", body: JSON.stringify(data) }),
-    onSuccess: () => invalidateSe(qc),
-  });
-}
 
-export function useDeleteWccExcess() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => customFetch<void>(`/api/wcc-excess/${id}`, { method: "DELETE" }),
-    onSuccess: () => invalidateSe(qc),
-  });
-}
 
 // ── Pro forma invoices ──────────────────────────────────────────────────
 
@@ -304,8 +291,8 @@ export function useImportTracker() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (u: TrackerUpload) =>
-      customFetch<Record<string, number>>("/api/tracker/import", { method: "POST", body: trackerForm(u) }),
-    onSuccess: () => qc.invalidateQueries(),
+      runAsJob<Record<string, number>>("/api/tracker/import", { method: "POST", body: trackerForm(u) }),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -356,5 +343,14 @@ export function useSeBilling(seNumber: string, currency: string) {
       customFetch<SeBilling>(
         `/api/service-entries/billing?seNumber=${encodeURIComponent(n)}&currency=${encodeURIComponent(currency)}`,
       ),
+  });
+}
+
+/** Undoes an excess move made the old way (before the Reconcile page). */
+export function useDeleteWccExcess() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => customFetch<void>(`/api/wcc-excess/${id}`, { method: "DELETE" }),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }

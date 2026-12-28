@@ -23,45 +23,42 @@ export interface UploadResult {
 
 const DEFAULT_CONCURRENCY = 4;
 
-/** Upload a single file: presigned URL first, local-object fallback second. */
+/** Upload a single file straight to private storage with a one-time link from the API. */
 async function uploadOne(file: File, nameOverride?: string): Promise<string> {
   if (!isAllowedFile(file)) throw new Error(NOT_ALLOWED_MESSAGE);
   const contentType = file.type || "application/octet-stream";
 
+  // The API checks the type and the size limit here, with a message the user can act on.
+  const { uploadURL, objectPath } = await customFetch<{ uploadURL: string; objectPath: string }>(
+    apiUrl("/api/storage/uploads/request-url"),
+    {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: nameOverride ?? file.name, size: file.size, contentType }),
+    },
+  );
+
+  // Presigned URLs go straight to storage: plain fetch on purpose (no cookies/auth header).
+  let res: Response;
   try {
-    const { uploadURL, objectPath } = await customFetch<{ uploadURL: string; objectPath: string }>(
-      apiUrl("/api/storage/uploads/request-url"),
-      {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: nameOverride ?? file.name, size: file.size, contentType }),
-      },
-    );
-
-    // Presigned URLs go straight to blob storage: plain fetch on purpose (no cookies/auth header).
-    const res = await fetch(uploadURL, {
-      method: "PUT",
-      headers: { "Content-Type": contentType, "x-ms-blob-type": "BlockBlob" },
-      body: file,
-    });
-    if (res.ok) return objectPath;
+    res = await fetch(uploadURL, { method: "PUT", headers: { "Content-Type": contentType }, body: file });
   } catch {
-    // fall through to local storage
+    throw new Error(`${file.name} could not be uploaded: the connection dropped. Check your internet and try again.`);
   }
+  if (!res.ok) {
+    throw new Error(
+      res.status === 403
+        ? `${file.name} could not be uploaded: the upload link expired. Try again.`
+        : `${file.name} could not be uploaded (storage answered ${res.status}). Try again.`,
+    );
+  }
+  return objectPath;
+}
 
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("name", nameOverride ?? file.name);
-  formData.append("contentType", contentType);
-
-  const local = await customFetch<{ objectPath: string }>(apiUrl("/api/storage/local-objects"), {
-    method: "POST",
-    credentials: "include",
-    body: formData,
-  });
-  if (!local?.objectPath) throw new Error(`Failed to upload ${file.name}`);
-  return local.objectPath;
+/** Uploads one file (one retry) and returns where it is stored. */
+export async function uploadFile(file: File, nameOverride?: string): Promise<string> {
+  return uploadWithRetry(file, nameOverride);
 }
 
 async function uploadWithRetry(file: File, nameOverride?: string, retries = 1): Promise<string> {

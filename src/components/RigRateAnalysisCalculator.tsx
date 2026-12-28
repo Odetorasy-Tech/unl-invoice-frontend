@@ -325,7 +325,7 @@ export default function RigRateAnalysisCalculator({
                         </td>
                       ))}
                       <td className="p-1.5">
-                        <Button type="button" variant="ghost" size="icon" className="text-destructive h-8 w-8" onClick={() => removeExtraRow(row.id)}>
+                        <Button aria-label="Delete" type="button" variant="ghost" size="icon" className="text-destructive h-8 w-8" onClick={() => removeExtraRow(row.id)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </td>

@@ -1,10 +1,11 @@
+import { assetUrl } from "@/lib/asset-url";
 import jsPDF from "jspdf";
 import { embedFonts } from "@/lib/pdf-fonts";
 import autoTable from "jspdf-autotable";
 import type { Client } from "@/api-client";
 
 async function imageUrlToDataUrl(url: string): Promise<string> {
-  const response = await fetch(url);
+  const response = await fetch(assetUrl(url), { credentials: "include" });
   if (!response.ok) {
     throw new Error("Failed to load signature image.");
   }

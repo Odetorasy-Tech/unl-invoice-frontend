@@ -20,6 +20,8 @@
   --color-popover-foreground: hsl(var(--popover-foreground));
   --color-popover-border: hsl(var(--popover-border));
 
+  --color-brand: hsl(var(--brand));
+  --color-brand-foreground: hsl(var(--brand-foreground));
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
   --color-primary-border: var(--primary-border);
@@ -94,7 +96,7 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* ─── LIGHT MODE (NextAdmin palette: zinc neutrals + #5750f1 brand) ──────── */
+/* ─── LIGHT MODE (built on the UNL logo: warm neutrals, brand orange) ─── */
 :root {
   --button-outline: rgba(0, 0, 0, 0.12);
   --badge-outline: rgba(0, 0, 0, 0.08);
@@ -104,57 +106,59 @@
   --elevate-2: rgba(0, 0, 0, 0.07);
 
   /* Outer shell (behind the inset panel) and the panel itself */
-  --shell: 240 5% 96%;
-  --background: 240 20% 99%;
-  --foreground: 240 6% 10%;
+  --shell: 36 35% 92%;
+  --background: 38 44% 96%;
+  --foreground: 30 22% 9%;
 
+  --brand: 31 82% 51%;
+  --brand-foreground: 31 81% 6%;
   --card: 0 0% 100%;
-  --card-foreground: 240 6% 10%;
-  --card-border: 0 0% 91%;
+  --card-foreground: 30 22% 9%;
+  --card-border: 36 30% 87%;
 
   --popover: 0 0% 100%;
-  --popover-foreground: 240 6% 10%;
-  --popover-border: 240 6% 90%;
+  --popover-foreground: 30 22% 9%;
+  --popover-border: 36 30% 87%;
 
-  --primary: 243 85% 63%;
+  --primary: 26 90% 37%;
   --primary-foreground: 0 0% 100%;
 
-  --secondary: 240 5% 96%;
-  --secondary-foreground: 240 6% 10%;
+  --secondary: 35 41% 92%;
+  --secondary-foreground: 30 22% 9%;
 
-  --muted: 240 5% 96%;
-  --muted-foreground: 240 4% 42%;
+  --muted: 35 41% 92%;
+  --muted-foreground: 30 10% 38%;
 
-  --accent: 240 5% 96%;
-  --accent-foreground: 240 6% 10%;
+  --accent: 34 85% 89%;
+  --accent-foreground: 34 87% 15%;
 
-  --destructive: 0 72% 51%;
+  --destructive: 0 74% 42%;
   --destructive-foreground: 0 0% 100%;
 
-  --border: 240 6% 90%;
-  --input: 240 6% 86%;
-  --ring: 243 85% 63%;
+  --border: 36 30% 87%;
+  --input: 34 27% 80%;
+  --ring: 31 82% 51%;
 
-  --sidebar: 240 5% 96%;
-  --sidebar-foreground: 240 4% 36%;
-  --sidebar-border: 240 6% 90%;
-  --sidebar-primary: 243 85% 63%;
+  --sidebar: 36 45% 94%;
+  --sidebar-foreground: 32 12% 32%;
+  --sidebar-border: 36 30% 87%;
+  --sidebar-primary: 26 90% 37%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 240 5% 92%;
-  --sidebar-accent-foreground: 240 6% 10%;
-  --sidebar-ring: 243 85% 63%;
+  --sidebar-accent: 34 85% 89%;
+  --sidebar-accent-foreground: 34 87% 15%;
+  --sidebar-ring: 31 82% 51%;
 
-  --chart-1: 243 85% 63%;
-  --chart-2: 199 89% 48%;
-  --chart-3: 142 71% 40%;
-  --chart-4: 38 92% 50%;
-  --chart-5: 0 72% 51%;
+  --chart-1: 31 82% 51%;
+  --chart-2: 175 77% 26%;
+  --chart-3: 142 72% 29%;
+  --chart-4: 224 76% 48%;
+  --chart-5: 0 74% 42%;
 
   --app-font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --app-font-serif: Georgia, serif;
+  --app-font-serif: 'Instrument Serif', Georgia, serif;
   --app-font-mono: ui-monospace, Menlo, monospace;
 
-  --radius: 0.625rem;
+  --radius: 0.875rem;
 
   --shadow-2xs: 0 1px 2px 0 rgba(16, 24, 40, 0.04);
   --shadow-xs:  0 1px 2px 0 rgba(16, 24, 40, 0.05);
@@ -188,51 +192,53 @@
   --elevate-1: rgba(255, 255, 255, 0.04);
   --elevate-2: rgba(255, 255, 255, 0.09);
 
-  --shell: 240 10% 4%;
-  --background: 0 0% 6%;
-  --foreground: 0 0% 93%;
+  --shell: 30 25% 3%;
+  --background: 30 27% 4%;
+  --foreground: 35 40% 94%;
 
-  --card: 240 3% 9%;
-  --card-foreground: 0 0% 93%;
-  --card-border: 216 3% 18%;
+  --brand: 31 82% 51%;
+  --brand-foreground: 31 81% 6%;
+  --card: 30 22% 7%;
+  --card-foreground: 35 40% 94%;
+  --card-border: 33 26% 14%;
 
-  --popover: 240 4% 14%;
-  --popover-foreground: 0 0% 93%;
-  --popover-border: 240 4% 22%;
+  --popover: 30 25% 9%;
+  --popover-foreground: 35 40% 94%;
+  --popover-border: 33 26% 18%;
 
-  --primary: 243 90% 68%;
-  --primary-foreground: 0 0% 100%;
+  --primary: 31 82% 51%;
+  --primary-foreground: 31 81% 6%;
 
-  --secondary: 240 4% 16%;
-  --secondary-foreground: 0 0% 93%;
+  --secondary: 32 24% 11%;
+  --secondary-foreground: 35 40% 94%;
 
-  --muted: 240 4% 16%;
-  --muted-foreground: 240 5% 65%;
+  --muted: 32 24% 11%;
+  --muted-foreground: 33 10% 62%;
 
-  --accent: 240 4% 18%;
-  --accent-foreground: 0 0% 93%;
+  --accent: 31 33% 12%;
+  --accent-foreground: 35 40% 94%;
 
-  --destructive: 0 72% 51%;
+  --destructive: 3 75% 60%;
   --destructive-foreground: 0 0% 100%;
 
-  --border: 240 4% 18%;
-  --input: 240 4% 24%;
-  --ring: 243 90% 68%;
+  --border: 33 26% 14%;
+  --input: 33 26% 18%;
+  --ring: 31 82% 51%;
 
-  --sidebar: 240 10% 4%;
-  --sidebar-foreground: 240 5% 75%;
-  --sidebar-border: 240 4% 14%;
-  --sidebar-primary: 243 90% 68%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 240 4% 14%;
-  --sidebar-accent-foreground: 0 0% 100%;
-  --sidebar-ring: 243 90% 68%;
+  --sidebar: 30 27% 4%;
+  --sidebar-foreground: 34 12% 66%;
+  --sidebar-border: 32 24% 11%;
+  --sidebar-primary: 31 82% 51%;
+  --sidebar-primary-foreground: 31 81% 6%;
+  --sidebar-accent: 32 36% 10%;
+  --sidebar-accent-foreground: 35 40% 94%;
+  --sidebar-ring: 31 82% 51%;
 
-  --chart-1: 243 90% 72%;
-  --chart-2: 199 89% 56%;
-  --chart-3: 142 69% 50%;
-  --chart-4: 38 92% 58%;
-  --chart-5: 0 80% 65%;
+  --chart-1: 31 82% 51%;
+  --chart-2: 178 48% 58%;
+  --chart-3: 145 61% 69%;
+  --chart-4: 214 100% 81%;
+  --chart-5: 5 81% 73%;
 
   color-scheme: dark;
 }
@@ -398,3 +404,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
   }
 
 }
+/* Accent words in headings: the serif voice of the UNL logo */
+.font-accent { font-family: var(--app-font-serif); font-style: italic; font-weight: 400; letter-spacing: 0; }
+/* The logo's hexagon, for badges and icons */
+.hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }

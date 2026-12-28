@@ -184,7 +184,7 @@ export default function TrackerPage() {
       <ReportsPanel />
       <div className="flex flex-wrap items-start justify-between gap-3 border-t pt-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Offline trackers</h1>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Offline <span className="font-accent text-primary">trackers</span></h1>
           <p className="text-sm text-muted-foreground">
             {!clientIds.length
               ? "Pick who the tracker is for, then upload it."
@@ -302,7 +302,7 @@ export default function TrackerPage() {
                 {rows.map((r) => {
                   const diff = mismatch(r);
                   return (
-                    <TableRow key={r.id} className={diff ? "bg-amber-50/60" : ""}>
+                    <TableRow key={r.id} className={diff ? "bg-amber-50/60 dark:bg-amber-500/10" : ""}>
                       <TableCell className="font-medium whitespace-nowrap">{r.customer}</TableCell>
                       <TableCell className="whitespace-nowrap">{r.month || "—"}</TableCell>
                       <TableCell className="max-w-[220px] truncate" title={[r.serviceType, r.rig].filter(Boolean).join(" · ")}>
@@ -349,13 +349,13 @@ export default function TrackerPage() {
                 ))}
               </div>
               {!!plan.skipped?.length && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800">
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
                   Not uploaded here (they belong to the {isWcc ? "invoice" : "WCC"} tracker): {plan.skipped.join(", ")}.
                   Upload them on the {isWcc ? "Invoice tracker" : "WCC tracker"} tab.
                 </div>
               )}
               {!!plan.unpaid && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800">
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-800 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30">
                   {plan.unpaid} invoice{plan.unpaid === 1 ? " is" : "s are"} paid in the app but outstanding on the tracker, with no
                   payment advice. They will be marked unpaid and their payment records removed (listed under changes below).
                 </div>
@@ -370,7 +370,7 @@ export default function TrackerPage() {
                 </div>
               )}
               {plan.added > 0 && (
-                <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-800">
+                <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-800 dark:bg-green-500/15 dark:text-green-300 dark:border-green-500/30">
                   {plan.added} invoice{plan.added === 1 ? "" : "s"} on the tracker will be added to the app. They are marked
                   "From tracker" and use the amounts on the tracker (one line, no line-item detail).
                 </div>

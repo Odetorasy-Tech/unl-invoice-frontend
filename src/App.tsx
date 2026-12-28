@@ -1,48 +1,45 @@
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Component, type ReactNode } from "react";
+import { Component, Suspense, lazy, type ReactNode } from "react";
 import { FeedbackDialogs, errorDialog } from "@/components/feedback";
 import { apiErrorMessage } from "@/api-client";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/layout";
-import Dashboard from "@/pages/dashboard";
+const Dashboard = lazy(() => import("@/pages/dashboard"));
 import NotFound from "@/pages/not-found";
-import InvoiceCreatePage from "@/pages/invoice-create";
-import InvoiceEditPage from "@/pages/invoice-edit";
-import InvoiceDetail from "@/pages/invoice-detail";
-import InvoicePrint from "@/pages/invoice-print";
-import InvoicePackagePrint from "@/pages/invoice-package-print";
-import Invoices from "./pages/invoices-list";
-import TrackingPage from "./pages/tracking";
-import SettingsPage from "./pages/settings";
-import PostingsPage from "./pages/postings";
-import ReportsPage from "./pages/reports";
-import ApprovalsPage from "./pages/approvals";
-import ServiceEntriesPage from "./pages/service-entries";
-import ReconcilePage from "./pages/reconcile";
-import ProformasList from "./pages/proformas-list";
-import TrackerPage from "./pages/tracker";
-import ReceivePaymentPage from "./pages/receive-payment";
-import PaymentAdvicesPage from "./pages/payment-advices";
-import UserSettingsPage from "./pages/UserSettings";
-import LocationInvoiceCreatePage from "./pages/location-invoices-create";
-import LocationInvoiceEditPage from "./pages/location-invoices-edit";
-import LocationInvoiceDetail from "./pages/location-invoice-detail";
-import LocationInvoicePrint from "./pages/location-invoice-print";
-import ReimbursableForm from "./pages/reim-payments";
-import WccForm from "./pages/WCCForm";
-import WccList from "./pages/WccList";
-import WccDetail from "./pages/WCCDetail";
-import WccEdit from "./pages/WccEdit";
-import DebitNoteList from "./pages/debit-notes-list";
-import DebitNoteCreate from "./pages/debit-notes-create";
-import DebitNoteDetail from "./pages/debit-notes-detail";
-import DebitNoteEdit from "./pages/debit-notes-edit";
+const InvoiceFormPage = lazy(() => import("@/pages/invoice-form"));
+const InvoiceDetail = lazy(() => import("@/pages/invoice-detail"));
+const Invoices = lazy(() => import("./pages/invoices-list"));
+const DocumentPrintPage = lazy(() => import("./pages/document-print"));
+const TrackingPage = lazy(() => import("./pages/tracking"));
+const SettingsPage = lazy(() => import("./pages/settings"));
+const PostingsPage = lazy(() => import("./pages/postings"));
+const ReportsPage = lazy(() => import("./pages/reports"));
+const ApprovalsPage = lazy(() => import("./pages/approvals"));
+const ServiceEntriesPage = lazy(() => import("./pages/service-entries"));
+const ReconcilePage = lazy(() => import("./pages/reconcile"));
+const ProformasList = lazy(() => import("./pages/proformas-list"));
+const TrackerPage = lazy(() => import("./pages/tracker"));
+const ReceivePaymentPage = lazy(() => import("./pages/receive-payment"));
+const PaymentAdvicesPage = lazy(() => import("./pages/payment-advices"));
+const UserSettingsPage = lazy(() => import("./pages/UserSettings"));
+const LocationInvoiceFormPage = lazy(() => import("./pages/location-invoice-form"));
+const LocationInvoiceDetail = lazy(() => import("./pages/location-invoice-detail"));
+const ReimbursableForm = lazy(() => import("./pages/reim-payments"));
+const WccForm = lazy(() => import("./pages/WCCForm"));
+const WccList = lazy(() => import("./pages/WccList"));
+const WccDetail = lazy(() => import("./pages/WCCDetail"));
+const WccEdit = lazy(() => import("./pages/WccEdit"));
+const DebitNoteList = lazy(() => import("./pages/debit-notes-list"));
+const DebitNoteCreate = lazy(() => import("./pages/debit-notes-create"));
+const DebitNoteDetail = lazy(() => import("./pages/debit-notes-detail"));
+const DebitNoteEdit = lazy(() => import("./pages/debit-notes-edit"));
 import LoginPage from "./pages/login";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ProtectedRoute } from "@/components/protected-route";
+import { MoneyWorkspace } from "@/components/money-workspace";
 
 // Data fetching. A page that fails to load explains why in a modal
 // (queries can opt out with meta: { silentError: true }).
@@ -97,8 +94,24 @@ class ScreenErrorBoundary extends Component<{ children: ReactNode }, { failed: b
   }
 }
 
+// the five money pages sit inside the payments workspace tabs
+const TrackingPageInMoney = () => <MoneyWorkspace><TrackingPage /></MoneyWorkspace>;
+const PostingsPageInMoney = () => <MoneyWorkspace><PostingsPage /></MoneyWorkspace>;
+const ReconcilePageInMoney = () => <MoneyWorkspace><ReconcilePage /></MoneyWorkspace>;
+const ReceivePaymentPageInMoney = () => <MoneyWorkspace><ReceivePaymentPage /></MoneyWorkspace>;
+const PaymentAdvicesPageInMoney = () => <MoneyWorkspace><PaymentAdvicesPage /></MoneyWorkspace>;
+
+function PageLoading() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center" role="status" aria-label="Loading page">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" />
+    </div>
+  );
+}
+
 function Router() {
   return (
+    <Suspense fallback={<PageLoading />}>
     <Switch>
       {/* Public — no auth, no Layout */}
       <Route path="/login" component={LoginPage} />
@@ -106,17 +119,17 @@ function Router() {
       {/* Print routes don't need the main Layout wrapper, but do need auth */}
       <Route path="/invoices/:id/print">
         <ProtectedRoute>
-          <InvoicePrint />
+          <DocumentPrintPage kind="INVOICE" />
         </ProtectedRoute>
       </Route>
       <Route path="/invoices/:id/package">
         <ProtectedRoute>
-          <InvoicePackagePrint />
+          <DocumentPrintPage kind="INVOICE" withSupporting />
         </ProtectedRoute>
       </Route>
       <Route path="/location-invoices/:id/print">
         <ProtectedRoute>
-          <LocationInvoicePrint />
+          <DocumentPrintPage kind="LOCATION_INVOICE" />
         </ProtectedRoute>
       </Route>
       
@@ -127,31 +140,33 @@ function Router() {
       <Route path="/*">
         <ProtectedRoute>
           <Layout>
+            <Suspense fallback={<PageLoading />}>
             <Switch>
               <Route path="/" component={Dashboard} />
               <Route path="/dashboard" component={Dashboard} />
               <Route path="/profile" component={UserSettingsPage} />
-              <Route path="/invoices/new" component={InvoiceCreatePage} />
+              <Route path="/invoices/new" component={InvoiceFormPage} />
               <Route path="/reimbursable/new" component={ReimbursableForm} />
-              <Route path="/invoices/:id/edit" component={InvoiceEditPage} />
-              <Route path="/invoices/:id/copy" component={InvoiceEditPage} />
+              <Route path="/invoices/:id/edit" component={InvoiceFormPage} />
+              <Route path="/invoices/:id/copy" component={InvoiceFormPage} />
               <Route path="/invoices/:id" component={InvoiceDetail} />
               <Route path="/invoices" component={Invoices} />
-              <Route path="/tracking" component={TrackingPage} />
-              <Route path="/postings" component={PostingsPage} />
+              <Route path="/location-invoices" component={Invoices} />
+              <Route path="/tracking" component={TrackingPageInMoney} />
+              <Route path="/postings" component={PostingsPageInMoney} />
               <Route path="/reports" component={ReportsPage} />
               <Route path="/approvals" component={ApprovalsPage} />
               <Route path="/service-entries" component={ServiceEntriesPage} />
-              <Route path="/reconcile" component={ReconcilePage} />
+              <Route path="/reconcile" component={ReconcilePageInMoney} />
               <Route path="/proformas" component={ProformasList} />
               <Route path="/tracker" component={TrackerPage} />
-              <Route path="/receive-payment" component={ReceivePaymentPage} />
-              <Route path="/payment-advices" component={PaymentAdvicesPage} />
+              <Route path="/receive-payment" component={ReceivePaymentPageInMoney} />
+              <Route path="/payment-advices" component={PaymentAdvicesPageInMoney} />
               <Route path="/approvals/:id" component={ApprovalsPage} />
               <Route path="/settings" component={SettingsPage} />
               <Route path="/settings/:section" component={SettingsPage} />
-              <Route path="/location-invoices/new" component={LocationInvoiceCreatePage} />
-              <Route path="/location-invoices/:id/edit" component={LocationInvoiceEditPage}/>
+              <Route path="/location-invoices/new" component={LocationInvoiceFormPage} />
+              <Route path="/location-invoices/:id/edit" component={LocationInvoiceFormPage}/>
               <Route path="/location-invoices/:id" component={LocationInvoiceDetail} />
               <Route path="/debit-notes" component={DebitNoteList} />
               <Route path="/debit-notes/new" component={DebitNoteCreate} />
@@ -163,10 +178,12 @@ function Router() {
               <Route path="/wcc/:id" component={WccDetail} />
               <Route component={NotFound} />
             </Switch>
+            </Suspense>
           </Layout>
         </ProtectedRoute>
       </Route>
     </Switch>
+    </Suspense>
   );
 }
 

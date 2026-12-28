@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 function Step({ s, first }: { s: FlowStep; first?: boolean }) {
   const body = (
-    <div className={`min-w-[120px] rounded-lg border px-2 py-1.5 text-xs ${s.done ? "border-emerald-200 bg-emerald-50" : "bg-muted/30 text-muted-foreground"}`}>
+    <div className={`min-w-[120px] rounded-lg border px-2 py-1.5 text-xs ${s.done ? "border-emerald-200 bg-emerald-50 dark:bg-emerald-500/15 dark:border-emerald-500/30" : "bg-muted/30 text-muted-foreground"}`}>
       <div className="flex items-center gap-1 font-medium">
         {s.done ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Circle className="h-3 w-3" />}
         {s.label}

@@ -1,7 +1,8 @@
+import { PdfPreview } from "@/components/pdf-preview";
+import { uploadFile } from "@/lib/upload-documents";
 import { apiUrl, useAddWccDocument, useCreateWcc, useGetLocation, useListClients, useListLocations, useCurrentUser, customFetch, useReconcileSe } from "@/api-client";
 import { errorDialog } from "@/components/feedback";
 import { UPLOAD_ACCEPT, splitAllowed, NOT_ALLOWED_MESSAGE, isAllowedFile } from "@/lib/allowed-files";
-import WccPreviewTemplate from "@/components/WccPreviewTemplate";
 import CateringAnalysisCalculator from "@/components/Cateringanalysiscalculator";
 import { CATERING_LABELS } from "@/lib/generateCateringBreakdownPdf";
 import RigRateAnalysisCalculator from "@/components/RigRateAnalysisCalculator";
@@ -491,28 +492,12 @@ const user = data?.user ?? null;
           const customFileName = newWcc?.id 
             ? `WCC-${newWcc.id}-${shortUuid}.${extension}` 
             : file.name;
-          // customFetch already throws on !res.ok and returns the parsed
-          // JSON body directly (not a Response) — so this is the request
-          // payload, not something with .ok/.json() on it.
-          const { uploadURL, objectPath } = (await customFetch(apiUrl("/api/storage/uploads/request-url"), {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: customFileName, size: file.size, contentType: file.type }),
-          })) as { uploadURL: string; objectPath: string };
-
-          const uploadRes = await fetch(uploadURL, {
-            method: "PUT",
-            headers: { "Content-Type": file.type, "x-ms-blob-type": "BlockBlob" },
-            body: file,
+          // a failed upload stops here with a clear message (it used to be skipped silently)
+          const objectPath = await uploadFile(file, customFileName);
+          await addDocument.mutateAsync({
+            id: newWcc.id,
+            data: { objectPath, filename: file.name, contentType: file.type },
           });
-
-          if (uploadRes.ok) {
-            await addDocument.mutateAsync({
-              id: newWcc.id,
-              data: { objectPath, filename: file.name, contentType: file.type },
-            });
-          }
         }
       }
 
@@ -569,11 +554,11 @@ const user = data?.user ?? null;
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-24">
       <div className="flex items-center gap-4">
-        <Button variant="outline" size="icon" onClick={() => (step === 1 ? setLocation("/") : goBack())}>
+        <Button aria-label="Back" variant="outline" size="icon" onClick={() => (step === 1 ? setLocation("/") : goBack())}>
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Create WCC</h1>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Create <span className="font-accent text-primary">WCC</span></h1>
           <p className="text-sm text-muted-foreground">Complete the WCC in four simple steps.</p>
         </div>
       </div>
@@ -595,7 +580,7 @@ const user = data?.user ?? null;
           {step === 1 && (
             <div className="space-y-6">
               {fromSe && !fromSe.issuedAgainst && (
-                <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm">
+                <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm dark:bg-sky-500/15 dark:border-sky-500/30">
                   Creating the WCC for SE <b className="font-mono">{fromSe.seNumber}</b>. Client and PO are filled in from the SE.
                   {" "}On save, this WCC is linked to the SE.
                 </div>
@@ -644,7 +629,7 @@ const user = data?.user ?? null;
                     {fields.map((field, index) => {
                       const role = form.watch(`lineItems.${index}.lineRole`);
                       return <div key={field.id} className="rounded-xl border bg-card p-4 space-y-4">
-                        <div className="flex items-center justify-between"><div><p className="font-semibold">Line {index + 1}</p><p className="text-xs text-muted-foreground">{role === "markup" ? "Markup line" : role === "reimbursable" ? "Reimbursable line" : "General line"}</p></div><Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => remove(index)} disabled={fields.length === 1}><Trash2 className="h-4 w-4"/></Button></div>
+                        <div className="flex items-center justify-between"><div><p className="font-semibold">Line {index + 1}</p><p className="text-xs text-muted-foreground">{role === "markup" ? "Markup line" : role === "reimbursable" ? "Reimbursable line" : "General line"}</p></div><Button aria-label="Delete" type="button" variant="ghost" size="icon" className="text-destructive" onClick={() => remove(index)} disabled={fields.length === 1}><Trash2 className="h-4 w-4"/></Button></div>
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                           <Field label="Agreement Item #"><Input {...form.register(`lineItems.${index}.agreementServiceItemNumber`)} /></Field>
                           <Field label="Description" className="lg:col-span-2"><Input {...form.register(`lineItems.${index}.description`)} readOnly={role === "markup"}/></Field>
@@ -797,9 +782,9 @@ const user = data?.user ?? null;
             </div>
           )}
 
-          {step === 3 && <div className="space-y-6"><Card><CardHeader><CardTitle>Supporting Documents</CardTitle><p className="text-sm text-muted-foreground">Attach PDFs or images that support this WCC. Maximum {MAX_WCC_DOCUMENTS} files.</p></CardHeader><CardContent className="space-y-4"><Input type="file" multiple accept={UPLOAD_ACCEPT} disabled={files.length>=MAX_WCC_DOCUMENTS} onChange={e=>{if(!e.target.files)return;addFiles(Array.from(e.target.files));e.target.value=""}} className="cursor-pointer"/><div className="text-sm text-muted-foreground">{files.length}/{MAX_WCC_DOCUMENTS} new files selected</div>{files.length>0&&<ul className="grid grid-cols-1 md:grid-cols-2 gap-2">{files.map((f,i)=><li key={i} className="flex items-center justify-between rounded-lg bg-muted p-3 text-sm"><span className="truncate">{f.name}</span><Button type="button" variant="ghost" size="icon" className="text-destructive" onClick={()=>setFiles(files.filter((_,idx)=>idx!==i))}><X className="h-4 w-4"/></Button></li>)}</ul>}</CardContent></Card><div className="flex justify-between"><Button type="button" variant="outline" onClick={goBack}><ChevronLeft className="mr-2 h-4 w-4"/>Back</Button><Button type="button" onClick={goNext}>Continue to Review</Button></div></div>}
+          {step === 3 && <div className="space-y-6"><Card><CardHeader><CardTitle>Supporting Documents</CardTitle><p className="text-sm text-muted-foreground">Attach PDFs or images that support this WCC. Maximum {MAX_WCC_DOCUMENTS} files.</p></CardHeader><CardContent className="space-y-4"><Input type="file" multiple accept={UPLOAD_ACCEPT} disabled={files.length>=MAX_WCC_DOCUMENTS} onChange={e=>{if(!e.target.files)return;addFiles(Array.from(e.target.files));e.target.value=""}} className="cursor-pointer"/><div className="text-sm text-muted-foreground">{files.length}/{MAX_WCC_DOCUMENTS} new files selected</div>{files.length>0&&<ul className="grid grid-cols-1 md:grid-cols-2 gap-2">{files.map((f,i)=><li key={i} className="flex items-center justify-between rounded-lg bg-muted p-3 text-sm"><span className="truncate">{f.name}</span><Button aria-label="Close" type="button" variant="ghost" size="icon" className="text-destructive" onClick={()=>setFiles(files.filter((_,idx)=>idx!==i))}><X className="h-4 w-4"/></Button></li>)}</ul>}</CardContent></Card><div className="flex justify-between"><Button type="button" variant="outline" onClick={goBack}><ChevronLeft className="mr-2 h-4 w-4"/>Back</Button><Button type="button" onClick={goNext}>Continue to Review</Button></div></div>}
 
-          {step === 4 && <div className="space-y-6"><Card className="overflow-auto p-4 bg-gray-100"><WccPreviewTemplate data={{...previewData,signature:user?.signature}}/></Card><div className="flex flex-wrap justify-between gap-3"><Button type="button" variant="outline" onClick={goBack}><ChevronLeft className="mr-2 h-4 w-4"/>Back</Button><div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={handleDownloadPreviewPdf} disabled={isDownloadingPreviewPdf}>{isDownloadingPreviewPdf?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Download className="mr-2 h-4 w-4"/>}Download PDF</Button><Button type="button" onClick={form.handleSubmit(onSubmit)} disabled={isSubmitting}>{isSubmitting?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Save className="mr-2 h-4 w-4"/>}{isSubmitting?"Saving...":"Confirm & Save WCC"}</Button></div></div></div>}
+          {step === 4 && <div className="space-y-6"><PdfPreview title="WCC preview" deps={[JSON.stringify(previewData), user?.signature, Number(watchedValues.clientId)]} render={async () => { const c = clients.find((x) => x.id === Number(watchedValues.clientId)); if (!c) throw new Error("Pick the client first"); return generateWccPdfBlob(previewData, c, user?.signature); }} /><div className="flex flex-wrap justify-between gap-3"><Button type="button" variant="outline" onClick={goBack}><ChevronLeft className="mr-2 h-4 w-4"/>Back</Button><div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={handleDownloadPreviewPdf} disabled={isDownloadingPreviewPdf}>{isDownloadingPreviewPdf?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Download className="mr-2 h-4 w-4"/>}Download PDF</Button><Button type="button" onClick={form.handleSubmit(onSubmit)} disabled={isSubmitting}>{isSubmitting?<Loader2 className="mr-2 h-4 w-4 animate-spin"/>:<Save className="mr-2 h-4 w-4"/>}{isSubmitting?"Saving...":"Confirm & Save WCC"}</Button></div></div></div>}
         </form>
       </Form>
     </div>

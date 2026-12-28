@@ -37,7 +37,7 @@ export function ProformaPanel({ invoice }: { invoice: any }) {
   );
   const suggest = (isoDate: string) => {
     if (!clientCode) return "";
-    const prefix = buildInvoicePrefix(clientCode, isoDate);
+    const prefix = buildInvoicePrefix(clientCode, isoDate, list(clientsRes).find((c) => c.id === invoice.clientId));
     const used = [...list(invoicesRes), ...list(locRes)].map((i) => i.invoiceNumber as string);
     return allocateInvoiceNumbers(prefix, used, 1)[0];
   };

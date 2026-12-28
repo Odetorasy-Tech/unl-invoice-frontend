@@ -192,7 +192,7 @@ export default function PaymentAdvicesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Payment advices</h1>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Payment <span className="font-accent text-primary">advices</span></h1>
           <p className="text-sm text-muted-foreground">Each advice gets its own ID here, so it can be logged before the client's number arrives.</p>
         </div>
         <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> Log an advice</Button>
@@ -227,7 +227,7 @@ export default function PaymentAdvicesPage() {
                     <TableCell>{a.receiptId ? <Badge variant="outline">Knocked off</Badge> : <span className="text-xs text-muted-foreground">waiting</span>}</TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       {!a.cancelledAt && !a.receiptId && (
-                        <Button size="icon" variant="ghost" title="Cancel" onClick={() => doCancel(a)}><Ban className="h-4 w-4" /></Button>
+                        <Button aria-label="Cancel" size="icon" variant="ghost" title="Cancel" onClick={() => doCancel(a)}><Ban className="h-4 w-4" /></Button>
                       )}
                     </TableCell>
                   </TableRow>

@@ -16,13 +16,7 @@ export async function fetchDocBytes(doc: PackageDoc): Promise<ArrayBuffer> {
   const primaryUrl = apiUrl(
     doc.objectPath.startsWith("/api") ? doc.objectPath : `/api/storage/objects/${doc.objectPath}`,
   );
-  let blob: Blob;
-  try {
-    blob = (await customFetch(primaryUrl, { credentials: "include", responseType: "blob" })) as Blob;
-  } catch {
-    const fallbackUrl = apiUrl(`/api/storage/local-objects/${doc.filename}`);
-    blob = (await customFetch(fallbackUrl, { credentials: "include", responseType: "blob" })) as Blob;
-  }
+  const blob = (await customFetch(primaryUrl, { credentials: "include", responseType: "blob" })) as Blob;
   return blob.arrayBuffer();
 }
 

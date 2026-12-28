@@ -333,6 +333,10 @@ export async function customFetch<T = unknown>(
     headers.set("accept", DEFAULT_JSON_ACCEPT);
   }
 
+  // Marks the request as coming from this app; the API refuses cookie-authenticated
+  // changes without it (or a matching Origin), which stops other sites posting with our cookie.
+  if (!headers.has("x-requested-with")) headers.set("x-requested-with", "XMLHttpRequest");
+
   if (_authTokenGetter && !headers.has("authorization")) {
     const token = await _authTokenGetter();
     if (token) {

@@ -12,8 +12,13 @@ const apiUrl = import.meta.env.VITE_API_URL as string | undefined;
 if (apiUrl) {
   setBaseUrl(apiUrl);
 }
-setAuthTokenGetter(() => {
-  return localStorage.getItem("auth_token");
-});
+// The login lives only in the HttpOnly "sid" cookie, which page scripts cannot read.
+// Remove the copy older versions kept in browser storage.
+try {
+  localStorage.removeItem("auth_token");
+} catch {
+  /* storage blocked: nothing to remove */
+}
+setAuthTokenGetter(() => null);
 
 createRoot(document.getElementById("root")!).render(<App />);

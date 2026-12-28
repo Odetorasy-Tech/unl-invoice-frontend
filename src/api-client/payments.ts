@@ -1,4 +1,5 @@
 // Receive payments: open invoices with suggested deductions, receipts and knock-off.
+import { refreshAfterChange } from "./refresh";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { customFetch } from "./custom-fetch";
 
@@ -118,7 +119,7 @@ export function useCreateReceipt() {
         "/api/payments/receipts",
         { method: "POST", body: JSON.stringify(r) },
       ),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -130,7 +131,7 @@ export function useKnockOffReceipt() {
         `/api/payments/receipts/${v.id}/knock-off`,
         { method: "POST", body: JSON.stringify(v) },
       ),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -138,7 +139,7 @@ export function useUndoReceipt() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => customFetch<Receipt>(`/api/payments/receipts/${id}/undo`, { method: "POST" }),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 

@@ -21,7 +21,7 @@ export type LoginResult =
   | {
       status: "ok";
       user: SafeUser;
-      token: string;
+      token?: string; // no longer sent: the login is in the HttpOnly cookie
     }
   | {
       status: "mfa_required";
@@ -100,7 +100,6 @@ export function useLoginMfa() {
 
     onSuccess: (result) => {
       if (result.status === "ok") {
-        localStorage.setItem("auth_token", result.token);
         queryClient.setQueryData(AUTH_ME_QUERY_KEY, {
           user: result.user,
         });

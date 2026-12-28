@@ -8,18 +8,21 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: "light",
+  theme: "dark",
   toggleTheme: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
     if (typeof window !== "undefined") {
-      const stored = localStorage.getItem("unl-theme") as Theme | null;
-      if (stored === "light" || stored === "dark") return stored;
-      return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      try {
+        // dark unless the user picked light
+        return localStorage.getItem("unl-theme") === "light" ? "light" : "dark";
+      } catch {
+        return "dark";
+      }
     }
-    return "light";
+    return "dark";
   });
 
   useEffect(() => {
@@ -29,7 +32,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove("dark");
     }
-    localStorage.setItem("unl-theme", theme);
+    try {
+      localStorage.setItem("unl-theme", theme);
+    } catch {
+      /* storage blocked: the choice lasts for this visit */
+    }
   }, [theme]);
 
   const toggleTheme = () => setTheme((t) => (t === "light" ? "dark" : "light"));

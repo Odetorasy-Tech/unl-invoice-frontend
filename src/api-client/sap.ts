@@ -1,4 +1,6 @@
 // Hooks for pending postings / payments and SAP ByD sales-order upload files.
+import { refreshAfterChange } from "./refresh";
+import { runAsJob } from "./jobs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiUrl, customFetch } from "./custom-fetch";
 
@@ -20,6 +22,8 @@ export type PendingPostingRow = {
   postingStatus: PostingStatus;
   uploadBatchId: number | null;
   uploadedAt: string | null;
+  /** SENDING / UNCERTAIN: a direct send is running, or SAP's answer was lost (check SAP before resending) */
+  sapSendState?: "SENDING" | "UNCERTAIN" | null;
 };
 
 export type PendingPaymentRow = {
@@ -91,7 +95,7 @@ export function useMarkPosted() {
       items: { documentType: PostingDocType; id: number; sapSalesOrderNumber?: string | null }[];
       posted?: boolean;
     }) => customFetch<{ updated: number }>("/api/tracking/mark-posted", { method: "POST", body: JSON.stringify(data) }),
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -138,7 +142,7 @@ export function useGenerateSapBatch() {
       const res = await fetch(apiUrl("/api/sap/batches"), {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
         body: JSON.stringify(data),
       });
       if (!res.ok) {
@@ -158,7 +162,7 @@ export function useGenerateSapBatch() {
       URL.revokeObjectURL(url);
       return { name, batchId: Number(res.headers.get("X-Batch-Id")) || null };
     },
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -197,7 +201,7 @@ export function useImportSapResults() {
         body: form,
       });
     },
-    onSuccess: () => qc.invalidateQueries(),
+    onSuccess: () => refreshAfterChange(qc),
   });
 }
 
@@ -294,7 +298,8 @@ export type SapDirectResult = {
   documentType: "INVOICE" | "LOCATION_INVOICE";
   documentId: number;
   invoiceNumber: string;
-  status: "POSTED" | "FAILED" | "SKIPPED" | "OK";
+  /** CHECK_SAP: SAP's answer was lost; it may have created the order. Not resent until someone checks. */
+  status: "POSTED" | "FAILED" | "SKIPPED" | "OK" | "CHECK_SAP";
   salesOrderId?: string;
   message?: string;
 };
@@ -331,9 +336,22 @@ export function useSendToSap() {
     }) => {
       const all: SapDirectResult[] = [];
       for (const item of items) {
-        const res = await customFetch<{ results: SapDirectResult[] }>("/api/sap/direct", {
+        // The invoice PDF is made here (same as Download) and uploaded; SAP gets that file.
+        let pdfObjectPath = "";
+        if (attachPdf && !check) {
+          try {
+            const { buildAndUpload } = await import("@/lib/document-packages"); // loaded only when needed
+            const [built] = await buildAndUpload(item.documentType, [
+              { documentId: item.id, filename: `${item.documentType}-${item.id}.pdf` },
+            ]);
+            pdfObjectPath = built.objectPath;
+          } catch {
+            pdfObjectPath = ""; // the server makes it instead
+          }
+        }
+        const res = await runAsJob<{ results: SapDirectResult[] }>("/api/sap/direct", {
           method: "POST",
-          body: JSON.stringify({ items: [item], postingDate, check, attachPdf, parts }),
+          body: JSON.stringify({ items: [item], postingDate, check, attachPdf, parts, pdfObjectPath }),
         });
         all.push(...res.results);
         res.results.forEach((r) => onResult?.(r));
@@ -451,5 +469,18 @@ export function useSaveInvoiceSapChoices(docType: PostingDocType, id: number) {
       qc.setQueryData(["sap-choices", docType, id], data);
       qc.invalidateQueries({ queryKey: ["pending-postings"] });
     },
+  });
+}
+
+/** After an unclear SAP answer: save the SO number found in SAP, or (empty) allow sending again. */
+export function useResolveSapSend() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { documentType: PostingDocType; id: number; salesOrderNumber: string }) =>
+      customFetch<{ id: number; sapSalesOrderNumber: string | null }>("/api/sap/direct/resolve", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["pending-postings"] }),
   });
 }

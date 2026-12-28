@@ -17,12 +17,12 @@
 
   <meta name="robots" content="index, follow" />
   <meta name="application-name" content="Uniterm Invoice App" />
-  <meta name="theme-color" content="#5750f1" />
+  <meta name="theme-color" content="#0E0B08" />
   <script>
     (function () {
       try {
         var t = localStorage.getItem("unl-theme");
-        if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        if (t !== "light") t = "dark"; // dark unless the user picked light
         if (t === "dark") document.documentElement.classList.add("dark");
       } catch (e) {}
     })();
@@ -75,7 +75,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@1&display=swap"
   />
 </head>
   <body>

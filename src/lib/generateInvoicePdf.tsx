@@ -1,4 +1,5 @@
 // generateInvoicePdf.ts
+import { clientProfile, loadCompanyProfile, vatLabel } from "@/lib/business";
 import jsPDF from "jspdf";
 import { embedFonts } from "@/lib/pdf-fonts";
 import autoTable from "jspdf-autotable";
@@ -87,14 +88,10 @@ export async function generateInvoicePdfBytes(
 ): Promise<ArrayBuffer> {
   const layout = DEFAULT_LAYOUT;
   const cur = invoice.currency || "NGN";
-  const clientCode = client.code || "BORR";
-  const isHelix = clientCode === "HELIX";
-  const isEsso = clientCode === "ESSO";
-  const isRen = clientCode === "REN";
-  const isSnepco = clientCode === "SNEPCO";
-  const isHPtp = clientCode === "HPTP" || clientCode === "H-PTP";
-  const isRenOrSnepco = isRen || isSnepco;
-  const markupPct = invoice.markupPercent ?? 10;
+  // layout rules come from Settings (company letterhead, VAT; the client's invoice layout)
+  const company = await loadCompanyProfile();
+  const profile = clientProfile(client);
+  const markupPct = invoice.markupPercent ?? company.defaultMarkupPercent;
   const fixedMarkup = Number((invoice as any).markupAmount) > 0; // a set markup value, not a percentage
   const hasMarkup = markupPct > 0 || fixedMarkup;
   const lineItems = (invoice.lineItems || []) as LineItem[];
@@ -143,7 +140,7 @@ export async function generateInvoicePdfBytes(
 
   // Retrieve dynamic address lines
   const addressLines = client.addressLines ? [...client.addressLines] : [];
-  const attentionLine = "Attention: Accounts Payable Department";
+  const attentionLine = company.attentionLine;
 
   // Universally append the attention line if it isn't already present
   if (!addressLines.some(line => line.includes("Attention:"))) {
@@ -160,12 +157,12 @@ export async function generateInvoicePdfBytes(
   doc.setFont("helvetica", "bold");
   doc.text("TIN Number:", marginX, y + 3);
   doc.setFont("helvetica", "normal");
-  doc.text(isEsso ? "56-2360042" : "03815261-0001", marginX + 28, y + 3);
+  doc.text(profile.tinNumber || company.tinNumber, marginX + 28, y + 3);
   doc.setFont("helvetica", "bold");
   doc.text("Contract No:", marginX, y + 8);
   doc.setFont("helvetica", "normal");
   doc.text(invoice.contractNo || "", marginX + 28, y + 8);
-  if (isEsso || isRenOrSnepco || isHPtp) {
+  if (profile.wellNameInBillTo) {
     doc.setFont("helvetica", "bold");
     doc.text("Well Name:", marginX, y + 13);
     doc.setFont("helvetica", "normal");
@@ -196,13 +193,7 @@ export async function generateInvoicePdfBytes(
     }
     doc.setFont("helvetica", "bold");
     doc.text(
-      invoice.invoiceType === "PO"
-        ? isEsso
-          ? "PO:"
-          : isRenOrSnepco
-            ? "Po:"
-            : "PO NUMBER:"
-        : "NON PO REF NO:",
+      invoice.invoiceType === "PO" ? profile.poLabel : "NON PO REF NO:",
       rightColX,
       ry,
     );
@@ -220,23 +211,23 @@ export async function generateInvoicePdfBytes(
   ry += 5;
 
   if (invoice.seNumber || invoice.rigWellName) {
-    if (isEsso && invoice.invoiceType === "PO") {
+    if (profile.showSeBesidePo && invoice.invoiceType === "PO") {
       doc.setFont("helvetica", "bold");
       doc.text("SE:", rightColX, ry);
       doc.setFont("helvetica", "normal");
       doc.text(String(invoice.seNumber || ""), rightColX + 30, ry);
-    } else if (!isEsso && !isRenOrSnepco && !isHPtp) {
+    } else if (!profile.showSeBesidePo && !profile.wellNameInBillTo && profile.rigLabel) {
       doc.setFont("helvetica", "bold");
-      doc.text(isHelix ? "Vessel:" : "Rig/Well Name:", rightColX, ry);
+      doc.text(profile.rigLabel, rightColX, ry);
       doc.setFont("helvetica", "normal");
       doc.text(String(invoice.rigWellName || ""), rightColX + 30, ry);
     }
   }
 
-  y = Math.max(y + (isEsso || isRenOrSnepco || isHPtp ? 15 : 10), ry + 8);
+  y = Math.max(y + (profile.wellNameInBillTo ? 15 : 10), ry + 8);
 
   // ── Period ──
-  if (!isSnepco) {
+  if (profile.showPeriod) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(10);
     doc.text(`PERIOD: ${invoice.period || ""}`, pageWidth - marginX, y, {
@@ -319,7 +310,7 @@ export async function generateInvoicePdfBytes(
   // Always show VAT row at the end
   body.push([
     "",
-    { content: "7.5% Vat on Sub Mark Up (PHV21002504498)", styles: { fontStyle: "bold" } },
+    { content: vatLabel(company, (invoice as any).vatRate), styles: { fontStyle: "bold" } },
     "",
     "",
     { content: fmt(invoice.vat), styles: { halign: "right", fontStyle: "bold" } },
@@ -455,7 +446,7 @@ export async function generateInvoicePdfBytes(
 
   // Letterhead + footer on every page
   const logoDataUrl = await loadLogoDataUrl();
-  decoratePages(doc, logoDataUrl, layout);
+  decoratePages(doc, logoDataUrl, layout, company);
 
   return doc.output("arraybuffer");
 }

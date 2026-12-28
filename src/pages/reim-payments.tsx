@@ -1,3 +1,4 @@
+import { nextNumbers } from "@/lib/numbering";
 import { apiUrl, getInvoice } from "@/api-client";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
@@ -198,8 +199,8 @@ export default function ReimbursableForm() {
     const freshInvoices = await refetchInvoices();
     const currentList = freshInvoices.data ?? invoices ?? [];
 
-    const prefix = buildInvoicePrefix(values.clientCode, `${values.uiYear}-${values.uiMonth}-01`);
-    const [reimInvoiceNo, markupInvoiceNo] = allocateInvoiceNumbers(prefix, currentList.map((inv) => inv.invoiceNumber), 2);
+    const prefix = buildInvoicePrefix(values.clientCode, `${values.uiYear}-${values.uiMonth}-01`, clients.find((c: any) => c.code === values.clientCode));
+    const [reimInvoiceNo, markupInvoiceNo] = await nextNumbers(prefix, 2); // free across all invoice tables
 
     setPreviews([
       {
@@ -343,16 +344,16 @@ export default function ReimbursableForm() {
     <div className="max-w-5xl mx-auto space-y-6 pb-20">
       <div className="flex items-center gap-4">
         {step === 2 ? (
-          <Button variant="outline" size="icon" onClick={() => setStep(1)} disabled={isSubmitting}>
+          <Button aria-label="Back" variant="outline" size="icon" onClick={() => setStep(1)} disabled={isSubmitting}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
         ) : (
-          <Button variant="outline" size="icon" onClick={() => setLocation("/invoices")}>
+          <Button aria-label="Back" variant="outline" size="icon" onClick={() => setLocation("/invoices")}>
             <ArrowLeft className="h-4 w-4" />
           </Button>
         )}
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">New Reimbursable Batch</h1>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">New reimbursable <span className="font-accent text-primary">batch</span></h1>
           <p className="text-sm text-muted-foreground">Automatically generates paired Reimbursable and Markup invoices.</p>
         </div>
       </div>
@@ -544,7 +545,7 @@ export default function ReimbursableForm() {
               
               {/* Invoice 1: Reimbursable Config */}
               <Card className="border-blue-200">
-                <CardHeader className="bg-blue-50/50">
+                <CardHeader className="bg-blue-50/50 dark:bg-blue-500/10">
                   <CardTitle className="text-lg text-blue-900">Invoice 1: Reimbursable</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4 pt-4">
@@ -602,7 +603,7 @@ export default function ReimbursableForm() {
 
               {/* Invoice 2: Markup Config */}
               <Card className="border-amber-200">
-                <CardHeader className="bg-amber-50/50">
+                <CardHeader className="bg-amber-50/50 dark:bg-amber-500/10">
                   <CardTitle className="text-lg text-amber-900">Invoice 2: Markup</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4 pt-4">
@@ -703,7 +704,7 @@ export default function ReimbursableForm() {
                 </p>
               )}
               {previews.map((preview, index) => (
-                <div key={index} className={`p-4 border rounded-lg space-y-3 ${preview.type === "Reimbursable" ? "bg-blue-50/30 border-blue-100" : "bg-amber-50/30 border-amber-100"}`}>
+                <div key={index} className={`p-4 border rounded-lg space-y-3 ${preview.type === "Reimbursable" ? "bg-blue-50/30 border-blue-100 dark:bg-blue-500/10 dark:border-blue-500/30" : "bg-amber-50/30 border-amber-100 dark:bg-amber-500/10 dark:border-amber-500/30"}`}>
                   <div className="flex items-center justify-between border-b pb-2">
                     <span className="font-semibold text-lg">{preview.type} Invoice</span>
                   </div>
@@ -720,7 +721,7 @@ export default function ReimbursableForm() {
                     </div>
                     <div>
                       <Label className="text-xs mb-1 block">Calculated Data</Label>
-                      <div className="text-sm border rounded-md p-2 bg-white space-y-1">
+                      <div className="text-sm border rounded-md p-2 bg-card space-y-1">
                         <div className="flex justify-between">
                           <span className="text-muted-foreground text-xs">Amount:</span>
                           <span className="font-semibold">{currencySymbol}{preview.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>

@@ -29,7 +29,7 @@ export default function ProformasList() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Pro forma invoices</h1>
+          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Pro forma <span className="font-accent text-primary">invoices</span></h1>
           <p className="text-sm text-muted-foreground">No bank details. Open one to email it or convert it to an invoice.</p>
         </div>
         <Button onClick={() => setLocation("/invoices/new?proforma=1")}>

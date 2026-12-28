@@ -120,7 +120,7 @@ export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number 
                   <Link href={`/wcc/${a.toWccId}`} className="text-primary hover:underline">{a.toWccNumber}</Link>
                   {a.note ? <span className="text-muted-foreground"> — {a.note}</span> : null}
                 </span>
-                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => undo(a.id, `${a.currency} ${money(a.amount)} goes back to this WCC's free excess.`)}>
+                <Button aria-label="Delete" variant="ghost" size="icon" className="h-7 w-7" onClick={() => undo(a.id, `${a.currency} ${money(a.amount)} goes back to this WCC's free excess.`)}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>

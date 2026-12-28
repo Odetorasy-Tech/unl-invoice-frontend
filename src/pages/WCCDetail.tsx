@@ -1,3 +1,6 @@
+import { nextNumbers } from "@/lib/numbering";
+import { refreshAfterChange } from "@/api-client/refresh";
+import { WccInvoicingSource } from "@/components/wcc-invoicing-source";
 import { wccLabel } from "@/lib/wcc-label";
 import { DocumentFlowCard } from "@/components/document-flow";
 import { DocSizeBadge } from "@/components/doc-size-badge";
@@ -194,7 +197,7 @@ export default function WccDetail() {
   const handleDeleteWcc = async () => {
     try {
       await deleteWcc.mutateAsync({ id });
-      queryClient.invalidateQueries();
+      refreshAfterChange(queryClient);
       toast({ title: "WCC deleted" });
       setLocation("/wcc");
     } catch {
@@ -452,8 +455,8 @@ export default function WccDetail() {
         setPreviewWarnings(["No invoices would be generated for these lines. Check the location's rates and payment splits."]);
         return;
       }
-      const prefix = buildInvoicePrefix(client.code, `${uiYear}-${uiMonth}-01`);
-      const numbers = allocateInvoiceNumbers(prefix, existingInvoiceNumbers(), preview.splits.length);
+      const prefix = buildInvoicePrefix(client.code, `${uiYear}-${uiMonth}-01`, client);
+      const numbers = await nextNumbers(prefix, preview.splits.length); // free across all invoice tables
       const kindLabel = wcc.wccType === "RIG_RATE" ? "Rig rate" : "Catering";
       setPreviews(
         preview.splits.map((s, i) => ({
@@ -495,7 +498,7 @@ export default function WccDetail() {
     return { client, cleanSplits } as const;
   };
 
-  const previewNormalInvoices = () => {
+  const previewNormalInvoices = async () => {
     const v = validateNormal();
     if ("error" in v) {
       toast({ title: v.error, variant: "destructive" });
@@ -503,8 +506,8 @@ export default function WccDetail() {
     }
     const { client, cleanSplits } = v;
 
-    const prefix = buildInvoicePrefix(client.code, `${uiYear}-${uiMonth}-01`);
-    const numbers = allocateInvoiceNumbers(prefix, existingInvoiceNumbers(), groups.length);
+    const prefix = buildInvoicePrefix(client.code, `${uiYear}-${uiMonth}-01`, client);
+    const numbers = await nextNumbers(prefix, groups.length); // free across all invoice tables
     const hasRoles = wcc?.wccType === "NORMAL" && selectedLines.some((l) => l.lineRole);
 
     setPreviews(
@@ -542,7 +545,7 @@ export default function WccDetail() {
 
   const handlePreview = async () => {
     if (isLocationInvoice) await previewLocationInvoices();
-    else previewNormalInvoices();
+    else void previewNormalInvoices();
   };
 
   // Uploads the dialog's files once, then attaches them (plus the WCC's own documents if ticked) to every created invoice.
@@ -965,6 +968,7 @@ export default function WccDetail() {
               </div>
             </DetailCard>
 
+            <WccInvoicingSource wccId={id} type={(wcc as any)?.invoicingSourceType} date={(wcc as any)?.invoicingSourceDate} />
             <WccServiceEntries wccId={id} clientId={wcc?.clientId} />
             <DocumentFlowCard kind="WCC" id={id} />
           </>
@@ -1014,7 +1018,7 @@ export default function WccDetail() {
                           <p className="truncate text-sm font-medium" title={doc.filename}>{doc.filename}</p>
                           <Badge variant="secondary" className="px-1 py-0 text-[10px]">{doc.contentType.split("/")[1]}</Badge>{" "}<DocSizeBadge doc={doc} />
                         </div>
-                        <Button
+                        <Button aria-label="Delete"
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
@@ -1219,7 +1223,7 @@ export default function WccDetail() {
                             ))}
                           </SelectContent>
                         </Select>
-                        <Button type="button" variant="ghost" size="icon" onClick={() => setSplits((prev) => prev.filter((_, i) => i !== index))}>
+                        <Button aria-label="Delete" type="button" variant="ghost" size="icon" onClick={() => setSplits((prev) => prev.filter((_, i) => i !== index))}>
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>
@@ -1319,7 +1323,7 @@ export default function WccDetail() {
 
           {dialogStep === 2 && seRelevant.length > 0 && (
             <div
-              className={`space-y-1 rounded-md border p-3 text-sm ${seMismatch ? "border-amber-300 bg-amber-50 text-amber-900" : "border-green-200 bg-green-50 text-green-800"}`}
+              className={`space-y-1 rounded-md border p-3 text-sm ${seMismatch ? "border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30" : "border-green-200 bg-green-50 text-green-800 dark:bg-green-500/15 dark:text-green-300 dark:border-green-500/30"}`}
             >
               {seRelevant.map((x) =>
                 Math.abs(x.previewed - (x.left as number)) >= 0.01 ? (

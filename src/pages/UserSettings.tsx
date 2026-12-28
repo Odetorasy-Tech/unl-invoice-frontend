@@ -1,3 +1,5 @@
+import { SessionsCard } from "@/components/sessions-card";
+import { assetUrl } from "@/lib/asset-url";
 import { useEffect, useRef, useState } from "react";
 import {
   Camera,
@@ -535,7 +537,7 @@ export default function UserSettingsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 pb-20 md:p-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
           Account Settings
         </h1>
 
@@ -632,7 +634,7 @@ export default function UserSettingsPage() {
                 <div className="flex h-32 w-full max-w-sm items-center justify-center overflow-hidden rounded-lg border bg-muted/40 p-4">
                   {signatureUrl ? (
                     <img
-                      src={signatureUrl}
+                      src={assetUrl(signatureUrl)}
                       alt="Your signature"
                       className="max-h-full max-w-full object-contain"
                     />
@@ -983,6 +985,8 @@ export default function UserSettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <SessionsCard />
     </div>
   );
 }

@@ -36,11 +36,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { buildAndUpload, type PackageKind } from "@/lib/document-packages";
 import { userDisplayName } from "@/lib/prepared-by";
 
 /**
- * Emails a document as a PDF package (document + supporting files), made
- * by the server.
+ * Emails a document as a PDF package (document + supporting files). The
+ * browser makes each PDF (same as Download), uploads it, and the server sends it.
  *  - "To client": pre-filled with the client's To list, general CC and the
  *    client's email template; ticking "mark as sent" fills the sent date.
  *  - "Internal": pick staff from the user list and/or type addresses.
@@ -106,9 +107,35 @@ export function SendEmailDialog({
   const unpickedUsers = users.filter((u) => !userIds.includes(u.id));
   const recipientCount = parseEmailList(toText).length + userIds.length;
 
-  const handleSend = async () => {
+  // Making the PDFs here, before the server sends them.
+  const [making, setMaking] = useState<string | null>(null);
+  const busy = making !== null || send.isPending || requestApproval.isPending;
+  const kind: PackageKind = target.kind === "invoice" ? "INVOICE" : target.kind === "wcc" ? "WCC" : "LOCATION_INVOICE";
+  const makePdfs = async (warnings: string[]) => {
+    const items = (draft.data?.attachments ?? [])
+      .filter((a) => a.documentId != null)
+      .map((a) => ({ documentId: Number(a.documentId), filename: a.filename }));
+    if (!items.length) throw new Error("No document to attach. Close this window and open it again.");
+    setMaking("Making the PDFs…");
     try {
+      return await buildAndUpload(kind, items, {
+        useEffectiveQuantityOnly: target.kind === "wcc" ? !!target.useEffectiveQuantityOnly : false,
+        onStep: setMaking,
+        warnings,
+      });
+    } finally {
+      setMaking(null);
+    }
+  };
+  const pdfError = (err: unknown) =>
+    err instanceof Error && !(err as { status?: number }).status ? `The PDF could not be made: ${err.message}` : apiErrorMessage(err);
+
+  const handleSend = async () => {
+    const warnings: string[] = [];
+    try {
+      const attachments = await makePdfs(warnings);
       const result = await send.mutateAsync({
+        attachments: attachments.map(({ documentId, objectPath }) => ({ documentId, objectPath })),
         mode: mode === "approval" ? "client" : mode,
         to: parseEmailList(toText),
         cc: parseEmailList(ccText),
@@ -121,17 +148,20 @@ export function SendEmailDialog({
         title: "Email sent",
         description:
           `Sent to ${result.to.join(", ")}` +
-          (result.warnings.length ? `. Note: ${result.warnings.join("; ")}` : ""),
+          ([...warnings, ...result.warnings].length ? `. Note: ${[...warnings, ...result.warnings].join("; ")}` : ""),
       });
       onOpenChange(false);
     } catch (err) {
-      toast({ title: "Email not sent", description: apiErrorMessage(err), variant: "destructive" });
+      toast({ title: "Email not sent", description: pdfError(err), variant: "destructive" });
     }
   };
 
   const handleRequestApproval = async () => {
+    const warnings: string[] = [];
     try {
+      const attachments = await makePdfs(warnings);
       const res = await requestApproval.mutateAsync({
+        attachments: attachments.map(({ documentId, objectPath }) => ({ documentId, objectPath })),
         approverEmail: approverEmail.trim(),
         to: parseEmailList(toText),
         cc: parseEmailList(ccText),
@@ -142,12 +172,14 @@ export function SendEmailDialog({
       });
       toast({
         title: "Sent for approval",
-        description: `${res.approver?.name ?? approverEmail} has the PDFs. When they approve, open Approvals and click "Approved - send to client".`,
+        description:
+          `${res.approver?.name ?? approverEmail} has the PDFs. When they approve, open Approvals and click "Approved - send to client".` +
+          (warnings.length ? ` Note: ${warnings.join("; ")}` : ""),
       });
       setApprovalNote("");
       onOpenChange(false);
     } catch (err) {
-      toast({ title: "Not sent for approval", description: apiErrorMessage(err), variant: "destructive" });
+      toast({ title: "Not sent for approval", description: pdfError(err), variant: "destructive" });
     }
   };
 
@@ -318,24 +350,30 @@ export function SendEmailDialog({
           </div>
         )}
 
+        {making && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" /> {making}
+          </p>
+        )}
+
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={send.isPending || requestApproval.isPending}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           {mode === "approval" && (
             <Button
               onClick={handleRequestApproval}
-              disabled={requestApproval.isPending || draft.isLoading || !approverEmail.trim() || parseEmailList(toText).length === 0 || !subject.trim()}
+              disabled={busy || draft.isLoading || !approverEmail.trim() || parseEmailList(toText).length === 0 || !subject.trim()}
             >
-              {requestApproval.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
               Send for approval
             </Button>
           )}
           {mode !== "approval" && canSendDirect && <Button
             onClick={handleSend}
-            disabled={send.isPending || draft.isLoading || recipientCount === 0 || !subject.trim()}
+            disabled={busy || draft.isLoading || recipientCount === 0 || !subject.trim()}
           >
-            {send.isPending ? (
+            {busy ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending…
               </>

@@ -3,13 +3,15 @@
 import { confirmDialog } from "@/components/feedback";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Loader2, Send, ShieldCheck } from "lucide-react";
+import { Download, FileSpreadsheet, Upload, CheckCircle2, AlertTriangle, Loader2, Send, ShieldCheck, SearchCheck } from "lucide-react";
 import {
   apiErrorMessage,
   sapBatchDownloadUrl,
   trackingExportUrl,
   useGenerateSapBatch,
   useImportSapResults,
+  useCheckInSap,
+  type SapCheckResult,
   useListClients,
   useMarkPosted,
   usePendingPayments,
@@ -137,6 +139,9 @@ function PendingPostings() {
   };
   const [soNumbers, setSoNumbers] = useState<Record<string, string>>({});
   const [markOpen, setMarkOpen] = useState(false);
+  // "Already in SAP?": ask SAP directly, by invoice number (external reference)
+  const checkInSap = useCheckInSap();
+  const [lookupResults, setLookupResults] = useState<SapCheckResult[] | null>(null);
 
   const filters = {
     clientId: clientId === "all-clients" ? null : Number(clientId),
@@ -294,6 +299,20 @@ function PendingPostings() {
     }
   };
 
+  const runLookup = async () => {
+    try {
+      const res = await checkInSap.mutateAsync(refs);
+      setLookupResults(res.results);
+      setSelected(new Set());
+      toast({
+        title: `${res.found} already in SAP · ${res.notInSap} not in SAP`,
+        description: res.found ? "Those got their SAP number and are marked posted." : undefined,
+      });
+    } catch (err) {
+      toast({ title: "Could not check SAP", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+
   const runMarkPosted = async () => {
     try {
       const res = await markPosted.mutateAsync({
@@ -363,10 +382,53 @@ function PendingPostings() {
         ) : (
           <Link href="/settings/sap" className="text-xs text-muted-foreground underline self-center">Connect SAP to send directly</Link>
         )}
+        {sapConn?.connected && (
+          <Button
+            variant="outline"
+            onClick={runLookup}
+            disabled={chosen.length === 0 || checkInSap.isPending || !sapConn.queryReady}
+            title={sapConn.queryReady ? "Ask SAP whether these invoices are already there" : "Set up 'Check SAP directly' in Settings > SAP"}
+          >
+            {checkInSap.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <SearchCheck className="mr-2 h-4 w-4" />}
+            Already in SAP? ({chosen.length})
+          </Button>
+        )}
         <Button variant="outline" onClick={() => setMarkOpen(true)} disabled={chosen.length === 0}>
           <CheckCircle2 className="mr-2 h-4 w-4" /> Mark posted
         </Button>
+        {sapConn?.connected && !sapConn.queryReady && (
+          <Link href="/settings/sap" className="self-center text-xs text-muted-foreground underline">Set up checking SAP directly</Link>
+        )}
       </div>
+
+      {lookupResults && (
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-base">Checked in SAP</CardTitle>
+            <Button variant="ghost" size="sm" onClick={() => setLookupResults(null)}>Close</Button>
+          </CardHeader>
+          <CardContent className="overflow-x-auto p-0">
+            <Table>
+              <TableHeader>
+                <TableRow><TableHead>Invoice</TableHead><TableHead>SAP SO</TableHead><TableHead>Result</TableHead></TableRow>
+              </TableHeader>
+              <TableBody>
+                {lookupResults.map((r) => (
+                  <TableRow key={`${r.documentType}:${r.documentId}`}>
+                    <TableCell className="font-mono text-sm">{r.invoiceNumber}</TableCell>
+                    <TableCell className="font-mono text-sm">{r.salesOrderId ?? "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant={r.status === "posted" || r.status === "already set" ? "default" : r.status.startsWith("check") || r.status.startsWith("not changed") ? "destructive" : "secondary"}>
+                        {r.status === "posted" ? "In SAP: number saved, marked posted" : r.status === "not in SAP" ? "Not in SAP: send it" : r.status}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Send to SAP: confirm amounts, check, then send */}
       <Dialog open={!!confirm} onOpenChange={(o) => !o && !sendToSap.isPending && setConfirm(null)}>

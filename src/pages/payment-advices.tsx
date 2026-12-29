@@ -1,6 +1,9 @@
-// Payment advices: log a client's advice with our own ID (PA-2026-0001), even before the client's
-// number is known; list which invoices it pays. Money is still knocked off on Receive Payment; an
-// advice number used there links the receipt to the advice here.
+// Payment advices: every payment has one, with our own ID (PA-2026-0001).
+// - Client advice: logged here by hand, even before the client's number is known. Money is still
+//   knocked off on Receive Payment; the advice number used there links the receipt to it.
+// - Knocked off: made when a bank receipt is knocked off with no logged advice to link to.
+// - Recorded on document: made when a payment is entered straight on an invoice or debit note.
+// Advices made from a payment keep their items; only the client's number, date and note change.
 import { Link } from "wouter";
 import { useMemo, useState } from "react";
 import { Ban, Loader2, Plus } from "lucide-react";
@@ -11,8 +14,10 @@ import {
   useOpenItems,
   usePaymentAdvices,
   useSavePaymentAdvice,
+  type AdviceSource,
   type PaymentAdvice,
 } from "@/api-client";
+import { prettyDate, ToneBadge } from "@/components/detail-ui";
 import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +29,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 
 const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -43,7 +49,8 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
     for (const it of edit?.items ?? []) out[`${it.documentType}:${it.documentId}`] = { on: true, gross: String(it.gross), wht: String(it.wht || ""), ncd: String(it.ncd || "") };
     return out;
   });
-  const { data: open_, isLoading } = useOpenItems(clientId, currency);
+  const fromPayment = !!edit && edit.source !== "LOGGED";
+  const { data: open_, isLoading } = useOpenItems(fromPayment ? null : clientId, currency);
   const save = useSavePaymentAdvice(edit?.id);
   const { toast } = useToast();
 
@@ -90,7 +97,9 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
         <DialogHeader>
           <DialogTitle>{edit ? `Payment advice ${edit.internalId}` : "Log a payment advice"}</DialogTitle>
           <DialogDescription>
-            The app gives it its own ID. Add the client's advice number now or later. Logging it does not mark anything paid: knock the money off on Receive Payment.
+            {fromPayment
+              ? `${edit?.sourceLabel}${edit?.paymentId ? ` · payment ${edit.paymentId}` : ""}. The documents and amounts follow the payment; you can add the client's advice number, the date and a note.`
+              : "The app gives it its own ID. Add the client's advice number now or later. Logging it does not mark anything paid: knock the money off on Receive Payment."}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-4">
@@ -103,7 +112,7 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
           </div>
           <div className="space-y-1">
             <Label>Currency</Label>
-            <Select value={currency} onValueChange={(v) => setCurrency(v as "USD" | "NGN")}>
+            <Select value={currency} onValueChange={(v) => setCurrency(v as "USD" | "NGN")} disabled={fromPayment}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="NGN">NGN</SelectItem><SelectItem value="USD">USD</SelectItem></SelectContent>
             </Select>
@@ -142,15 +151,15 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
                   const l = line(k, o.outstanding);
                   return (
                     <TableRow key={k}>
-                      <TableCell><Checkbox checked={l.on} onCheckedChange={(v) => set(k, o.outstanding, { on: !!v })} /></TableCell>
+                      <TableCell><Checkbox checked={l.on} disabled={fromPayment} onCheckedChange={(v) => set(k, o.outstanding, { on: !!v })} /></TableCell>
                       <TableCell>
                         <div className="font-mono text-sm">{o.number}</div>
                         <div className="max-w-[220px] truncate text-xs text-muted-foreground">{o.description}</div>
                       </TableCell>
                       <TableCell className="text-right font-mono text-sm">{money(o.outstanding)}</TableCell>
-                      <TableCell><Input className="h-8 w-28" inputMode="decimal" value={l.gross} onChange={(e) => set(k, o.outstanding, { gross: e.target.value, on: true })} /></TableCell>
-                      <TableCell><Input className="h-8 w-24" inputMode="decimal" value={l.wht} onChange={(e) => set(k, o.outstanding, { wht: e.target.value, on: true })} /></TableCell>
-                      <TableCell><Input className="h-8 w-24" inputMode="decimal" value={l.ncd} onChange={(e) => set(k, o.outstanding, { ncd: e.target.value, on: true })} /></TableCell>
+                      <TableCell><Input className="h-8 w-28" inputMode="decimal" disabled={fromPayment} value={l.gross} onChange={(e) => set(k, o.outstanding, { gross: e.target.value, on: true })} /></TableCell>
+                      <TableCell><Input className="h-8 w-24" inputMode="decimal" disabled={fromPayment} value={l.wht} onChange={(e) => set(k, o.outstanding, { wht: e.target.value, on: true })} /></TableCell>
+                      <TableCell><Input className="h-8 w-24" inputMode="decimal" disabled={fromPayment} value={l.ncd} onChange={(e) => set(k, o.outstanding, { ncd: e.target.value, on: true })} /></TableCell>
                     </TableRow>
                   );
                 })}
@@ -170,9 +179,18 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
   );
 }
 
+const SOURCE_TABS: { value: AdviceSource | "ALL"; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "LOGGED", label: "Client advices" },
+  { value: "RECEIPT", label: "Knocked off" },
+  { value: "DOCUMENT", label: "On documents" },
+];
+const SOURCE_TONE = { LOGGED: "blue", RECEIPT: "green", DOCUMENT: "violet" } as const;
+
 export default function PaymentAdvicesPage() {
   const [q, setQ] = useState("");
-  const { data, isLoading } = usePaymentAdvices(undefined, q.trim() || undefined);
+  const [source, setSource] = useState<AdviceSource | "ALL">("ALL");
+  const { data, isLoading } = usePaymentAdvices(undefined, q.trim() || undefined, source === "ALL" ? undefined : source);
   const cancel = useCancelPaymentAdvice();
   const { toast } = useToast();
   const [creating, setCreating] = useState(false);
@@ -194,11 +212,18 @@ export default function PaymentAdvicesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-heading font-semibold">Payment <span className="font-accent text-primary">advices</span></h1>
-          <p className="text-sm text-muted-foreground">Each advice gets its own ID here, so it can be logged before the client's number arrives.</p>
+          <p className="text-sm text-muted-foreground">Every payment has an advice with our own ID: client advices logged here, knocked-off payments, and payments recorded on documents.</p>
         </div>
         <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> Log an advice</Button>
       </div>
-      <Input className="max-w-sm" placeholder="Search by our ID or the client's number" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Tabs className="min-w-0 max-w-full" value={source} onValueChange={(v) => setSource(v as AdviceSource | "ALL")}>
+          <TabsList>
+            {SOURCE_TABS.map((t) => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}
+          </TabsList>
+        </Tabs>
+        <Input className="max-w-sm" placeholder="Search by our ID or the client's number" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
       <Card className="rounded-2xl">
         <CardContent className="p-0">
           {isLoading ? <Skeleton className="m-4 h-40" /> : (
@@ -206,28 +231,38 @@ export default function PaymentAdvicesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Our ID</TableHead>
+                  <TableHead>Type</TableHead>
                   <TableHead>Client's number</TableHead>
                   <TableHead>Client</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead className="text-right">Net</TableHead>
                   <TableHead>Pays</TableHead>
-                  <TableHead>Receipt</TableHead>
+                  <TableHead>Payment</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(data ?? []).length === 0 && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">No payment advice logged yet.</TableCell></TableRow>}
+                {(data ?? []).length === 0 && <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">No payment advices here yet.</TableCell></TableRow>}
                 {(data ?? []).map((a) => (
                   <TableRow key={a.id} className={a.cancelledAt ? "opacity-50" : "cursor-pointer"} onClick={() => !a.cancelledAt && setEditing(a)}>
-                    <TableCell className="font-mono font-medium">{a.internalId}{a.cancelledAt && <Badge variant="outline" className="ml-2">Cancelled</Badge>}</TableCell>
+                    <TableCell className="whitespace-nowrap font-mono font-medium">{a.internalId}{a.cancelledAt && <Badge variant="outline" className="ml-2">Cancelled</Badge>}</TableCell>
+                    <TableCell><ToneBadge tone={SOURCE_TONE[a.source] ?? "gray"} className="whitespace-nowrap">{a.sourceLabel}</ToneBadge></TableCell>
                     <TableCell className="font-mono">{a.clientAdviceNumber || <span className="text-muted-foreground">not yet</span>}</TableCell>
                     <TableCell>{a.clientCode}</TableCell>
-                    <TableCell>{a.adviceDate ?? "—"}</TableCell>
-                    <TableCell className="text-right font-mono">{a.currency} {money(a.amount)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{a.adviceDate ? prettyDate(a.adviceDate) : "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-mono">{a.currency} {money(a.amount)}</TableCell>
                     <TableCell className="max-w-[260px] truncate text-xs">{(a.items ?? []).map((i) => i.number).join(", ")}</TableCell>
-                    <TableCell>{a.receiptId ? <Link href={`/payments/${a.receiptId}`} className="hover:underline"><Badge variant="outline">Knocked off · open payment</Badge></Link> : <span className="text-xs text-muted-foreground">waiting</span>}</TableCell>
+                    <TableCell onClick={(e) => a.receiptId && e.stopPropagation()}>
+                      {a.receiptId ? (
+                        <Link href={`/payments/${a.receiptId}`} className="whitespace-nowrap font-mono text-sm text-primary hover:underline">{a.paymentId ?? "Open payment"}</Link>
+                      ) : a.source === "DOCUMENT" ? (
+                        <span className="text-xs text-muted-foreground">on the document</span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">waiting</span>
+                      )}
+                    </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
-                      {!a.cancelledAt && !a.receiptId && (
+                      {!a.cancelledAt && !a.receiptId && a.source === "LOGGED" && (
                         <Button aria-label="Cancel" size="icon" variant="ghost" title="Cancel" onClick={() => doCancel(a)}><Ban className="h-4 w-4" /></Button>
                       )}
                     </TableCell>

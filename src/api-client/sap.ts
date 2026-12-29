@@ -271,6 +271,10 @@ export type SapConnection = {
   connectedAt: string | null;
   lastUsedAt: string | null;
   lastError: string | null;
+  /** SAP's Query Sales Orders link (blank = next to the manage link) */
+  queryEndpointUrl: string | null;
+  /** live "is it already in SAP?" checks are set up */
+  queryReady: boolean;
 };
 
 export function useSapConnection() {
@@ -283,6 +287,39 @@ export function useConnectSap() {
     mutationFn: (data: { endpointUrl: string; username: string; password: string }) =>
       customFetch<SapConnection>("/api/sap/connection", { method: "POST", body: JSON.stringify(data) }),
     onSuccess: (d) => qc.setQueryData(["sap-connection"], d),
+  });
+}
+
+/** Saves (and tests) the Query Sales Orders link. Blank = the link next to the Manage Sales Orders one. */
+export function useSetSapQueryLink() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (queryEndpointUrl: string) =>
+      customFetch<SapConnection>("/api/sap/connection", { method: "PUT", body: JSON.stringify({ queryEndpointUrl }) }),
+    onSuccess: (d) => qc.setQueryData(["sap-connection"], d),
+  });
+}
+
+export type SapCheckResult = {
+  documentType: "INVOICE" | "LOCATION_INVOICE";
+  documentId: number;
+  invoiceNumber: string;
+  salesOrderId?: string | null;
+  /** posted | already set | not in SAP | canceled in SAP | not changed: … | check: … */
+  status: string;
+};
+
+/** Asks SAP directly whether these invoices are already there. Found ones get their SO number. */
+export function useCheckInSap() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (items: { documentType: "INVOICE" | "LOCATION_INVOICE"; id: number }[]) =>
+      runAsJob<{ results: SapCheckResult[]; found: number; notInSap: number }>("/api/sap/check", {
+        method: "POST",
+        body: JSON.stringify({ items }),
+      }),
+    onSuccess: () => refreshAfterChange(qc),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["pending-postings"] }),
   });
 }
 

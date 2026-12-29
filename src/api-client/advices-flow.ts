@@ -4,6 +4,8 @@ import { apiUrl, customFetch } from "./custom-fetch";
 
 export type AdviceDocType = "INVOICE" | "LOCATION_INVOICE" | "DEBIT_NOTE";
 
+export type AdviceSource = "LOGGED" | "RECEIPT" | "DOCUMENT";
+
 export type PaymentAdviceItem = {
   documentType: AdviceDocType;
   documentId: number;
@@ -25,6 +27,11 @@ export type PaymentAdvice = {
   currency: "USD" | "NGN";
   amount: number;
   receiptId: number | null;
+  /** LOGGED: logged by hand · RECEIPT: made when a bank receipt was knocked off · DOCUMENT: payment recorded on the document */
+  source: AdviceSource;
+  sourceLabel: string;
+  /** The payment ID (PMT-2026-0001) of the bank receipt it is linked to. */
+  paymentId: string | null;
   notes: string;
   cancelledAt: string | null;
   createdAt: string;
@@ -42,13 +49,14 @@ export type PaymentAdviceInput = {
 
 const ADVICES = ["payment-advices"];
 
-export function usePaymentAdvices(clientId?: number, q?: string) {
+export function usePaymentAdvices(clientId?: number, q?: string, source?: AdviceSource) {
   return useQuery({
-    queryKey: [...ADVICES, clientId ?? null, q ?? ""],
+    queryKey: [...ADVICES, clientId ?? null, q ?? "", source ?? ""],
     queryFn: () => {
       const p = new URLSearchParams();
       if (clientId) p.set("clientId", String(clientId));
       if (q) p.set("q", q);
+      if (source) p.set("source", source);
       return customFetch<PaymentAdvice[]>(`/api/payment-advices?${p}`);
     },
   });

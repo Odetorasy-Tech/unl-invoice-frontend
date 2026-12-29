@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   apiErrorMessage,
   useConnectSap,
+  useSetSapQueryLink,
   useDeleteSapProduct,
   useDeleteSapSalesUnit,
   useSapCatalog,
@@ -419,6 +420,7 @@ function SapConnectionCard() {
           {data.lastError && <p className="w-full text-destructive">Last problem: {data.lastError}</p>}
         </div>
       )}
+      {data.connected && !editing && <QueryLink ready={data.queryReady} current={data.queryEndpointUrl ?? ""} />}
       {showForm && (
         <div className="grid gap-3">
           <div className="space-y-1">
@@ -444,6 +446,41 @@ function SapConnectionCard() {
           <p className="text-xs text-muted-foreground">The password is stored encrypted. If you change it in SAP, connect again here.</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** SAP's Query Sales Orders service: lets the app ask SAP "is this invoice already there?". */
+function QueryLink({ ready, current }: { ready: boolean; current: string }) {
+  const setLink = useSetSapQueryLink();
+  const { toast } = useToast();
+  const [url, setUrl] = useState(current);
+  const save = async () => {
+    try {
+      await setLink.mutateAsync(url.trim());
+      toast({ title: "SAP checks are ready", description: "Postings can now check SAP directly." });
+    } catch (err) {
+      toast({ title: "SAP check not set up", description: apiErrorMessage(err), variant: "destructive" });
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-xl border p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-sm font-semibold">Check SAP directly</h4>
+        <Badge variant={ready ? "secondary" : "outline"}>{ready ? "Ready" : "Not set up"}</Badge>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Lets the app ask SAP whether an invoice is already there (by its number, the external reference), without
+        exporting SAP's list. Needs SAP's "Query Sales Orders" service on the same SAP user. Leave the link empty to use
+        the one next to the sales order service.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Input className="min-w-0 flex-1" value={url} onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://myXXXXXX.sapbydesign.com/sap/bc/srt/scs/sap/querysalesorderin" />
+        <Button variant="outline" onClick={save} disabled={setLink.isPending}>
+          {setLink.isPending ? "Checking with SAP..." : ready ? "Test again" : "Set up"}
+        </Button>
+      </div>
     </div>
   );
 }

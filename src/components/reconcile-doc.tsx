@@ -19,6 +19,7 @@ import {
   type SePosition,
 } from "@/api-client";
 import { docLabel } from "@/lib/wcc-label";
+import { ExcessBreakdown } from "@/components/excess-breakdown";
 import { confirmDialog, errorDialog } from "@/components/feedback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -246,6 +247,8 @@ export function ReconcileDocPanel({ view, compact }: { view: DocView; compact?: 
           );
         })}
       </div>
+
+      {(view.excessGenerated.USD > 0 || view.excessGenerated.NGN > 0) && <ExcessBreakdown kind={view.kind} docId={view.id} />}
 
       {!compact && view.excessMoves.length > 0 && (
         <div className="space-y-2">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "wouter";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListPagination } from "@/components/list/ListParts";
 import { AlertCircle, Check, CheckCircle2, Clock, CreditCard, FileText, LayoutGrid, Search, Send, XCircle } from "lucide-react";
@@ -432,14 +433,11 @@ export default function Tracking() {
             Mark SAP Posted
           </Button>
 
-          <Button
-            size="sm"
-            variant="outline"
-            className="border-primary/50 text-primary hover:text-primary hover:bg-primary/10"
-            onClick={() => setBulkAction("payment")}
-          >
-            <CreditCard className="mr-2 h-4 w-4" />
-            Bulk Payment
+<Button size="sm" variant="outline" asChild className="border-primary/50 text-primary hover:text-primary hover:bg-primary/10">
+            <Link href="/receive-payment">
+              <CreditCard className="mr-2 h-4 w-4" />
+              Knock off payments
+            </Link>
           </Button>
 
           <Button

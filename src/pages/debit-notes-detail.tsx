@@ -5,13 +5,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { format, isValid, parse } from "date-fns";
 import {
   ArrowLeft,
-  CalendarDays,
   CheckCircle2,
   Download,
   Loader2,
   Pencil,
   Printer,
-  RotateCcw,
   Trash2,
   XCircle,
 } from "lucide-react";
@@ -27,7 +25,6 @@ import {
   useListDebitNotes,
   useListUsers,
   useReorderDebitNoteDocuments,
-  useUpdateDebitNoteTracking,
 } from "@/api-client";
 import type { DebitNote } from "@/api-client";
 import { generateDebitNotePdfBlob } from "@/lib/generateDebitNotePdf";
@@ -91,14 +88,12 @@ export default function DebitNoteDetail() {
   const { data: users = [] } = useListUsers();
   const { data: allNotesData } = useListDebitNotes();
   const allNotes: DebitNote[] = Array.isArray(allNotesData) ? allNotesData : ((allNotesData as any)?.data ?? []);
-  const updateTracking = useUpdateDebitNoteTracking();
   const deleteNote = useDeleteDebitNote();
   const addDocument = useAddDebitNoteDocument();
   const reorderDocuments = useReorderDebitNoteDocuments();
   const deleteDocument = useDeleteDebitNoteDocument();
 
   const dl = useDownloadProgress("Rendering debit note");
-  const [paidDate, setPaidDate] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [confirmNoteDelete, setConfirmNoteDelete] = useState(false);
@@ -214,16 +209,6 @@ export default function DebitNoteDetail() {
   const refreshNote = () => {
     queryClient.invalidateQueries({ queryKey: getGetDebitNoteQueryKey(id) });
     queryClient.invalidateQueries({ queryKey: getListDebitNotesQueryKey() });
-  };
-
-  const setPaid = async (paid: boolean) => {
-    try {
-      await updateTracking.mutateAsync({ id, data: { paid, paidDate: paid ? paidDate || null : null } });
-      refreshNote();
-      toast({ title: paid ? "Marked as paid" : "Marked as unpaid" });
-    } catch {
-      toast({ title: "Failed to update", variant: "destructive" });
-    }
   };
 
   const handleDeleteNote = async () => {
@@ -349,30 +334,19 @@ export default function DebitNoteDetail() {
             </DetailCard>
 
             <DetailCard title="Payment tracking">
-              {debitNote.paid ? (
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="flex items-center gap-2 text-sm">
-                    <CheckCircle2 className="h-5 w-5 text-green-600" />
-                    Paid{debitNote.paidDate ? ` on ${prettyDate(debitNote.paidDate)}` : ""}
-                  </p>
-                  <Button variant="outline" onClick={() => setPaid(false)} disabled={updateTracking.isPending} className="gap-2">
-                    <RotateCcw className="h-4 w-4" /> Mark as unpaid
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="flex items-center gap-2 text-sm">
+                  {debitNote.paid ? <CheckCircle2 className="h-5 w-5 text-green-600" /> : null}
+                  {debitNote.paid
+                    ? `Paid${debitNote.paidDate ? ` on ${prettyDate(debitNote.paidDate)}` : ""} (knocked off on Receive Payment)`
+                    : "Unpaid. It becomes paid when its payment is knocked off on Receive Payment."}
+                </p>
+                {!debitNote.paid && (
+                  <Button asChild variant="outline" className="gap-2">
+                    <Link href="/receive-payment"><CheckCircle2 className="h-4 w-4" /> Knock off on Receive Payment</Link>
                   </Button>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                  <div className="space-y-2 sm:w-56">
-                    <Label htmlFor="paid-date" className="flex items-center gap-1.5 text-xs">
-                      <CalendarDays className="h-3.5 w-3.5" /> Date received
-                    </Label>
-                    <Input id="paid-date" type="date" value={paidDate} onChange={(e) => setPaidDate(e.target.value)} />
-                  </div>
-                  <Button onClick={() => setPaid(true)} disabled={updateTracking.isPending} className="gap-2">
-                    {updateTracking.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                    Mark as paid
-                  </Button>
-                </div>
-              )}
+                )}
+              </div>
             </DetailCard>
 
             <DetailCard

@@ -211,3 +211,97 @@ export function moneyText(m: Money | null | undefined, zero = "—") {
   const parts = [m.USD ? `$${recMoney(m.USD)}` : "", m.NGN ? `₦${recMoney(m.NGN)}` : ""].filter(Boolean);
   return parts.join(" + ") || zero;
 }
+
+// ── Where the excess came from (line by line) ────────────────────────────
+export type ExcessReason = "QTY" | "RATE" | "NOT_ON_DOC" | "OTHER";
+
+export type ExcessLine = {
+  key: string;
+  wccLineId: number | null;
+  description: string;
+  unit: string;
+  currency: Cur;
+  allowedQty: number;
+  allowedRate: number;
+  allowedAmount: number;
+  billedQty: number;
+  billedRate: number;
+  billedAmount: number;
+  extraQty: number;
+  difference: number;
+  /** MATCH · EXCESS (billed more) · SHORT (billed less) · NOT_BILLED */
+  state: "MATCH" | "EXCESS" | "SHORT" | "NOT_BILLED";
+  billedBy: { seId: number; seNumber: string; invoiceNumber: string; qty: number; rate: number; amount: number; extraQty: number }[];
+};
+
+export type ExcessItemInput = {
+  seId: number;
+  wccLineId?: number | null;
+  component: string;
+  reason: ExcessReason;
+  currency: Cur;
+  unit?: string;
+  allowedQty?: number | null;
+  billedQty?: number | null;
+  excessQty?: number | null;
+  unitRate?: number | null;
+  amount?: number | null;
+  note?: string;
+};
+
+export type ExcessSuggestion = ExcessItemInput & {
+  seNumber: string;
+  invoiceNumber: string;
+  reasonLabel: string;
+  amount: number;
+  logged: boolean;
+};
+
+export type ExcessItem = ExcessItemInput & {
+  id: number;
+  seNumber: string | null;
+  reasonLabel: string;
+  amount: number;
+  createdAt: string;
+  removedAt: string | null;
+};
+
+export type ExcessBreakdown = {
+  lines: ExcessLine[];
+  notOnDoc: { seId: number; seNumber: string; invoiceNumber: string; description: string; unit: string; currency: Cur; qty: number; rate: number; amount: number }[];
+  suggestions: ExcessSuggestion[];
+  ses: { id: number; seNumber: string }[];
+  logged: ExcessItem[];
+  excess: Money;
+  explained: Money;
+  suggestedTotal: Money;
+  perSe: { seId: number; seNumber: string; excess: Money; explained: Money }[];
+};
+
+export function useExcessBreakdown(kind: DocKind | null, id: number | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["reconcile", "excess-breakdown", kind, id],
+    enabled: enabled && !!kind && !!id,
+    queryFn: () => customFetch<ExcessBreakdown>(`/api/reconcile/doc/${kind}/${id}/excess-breakdown`),
+  });
+}
+
+export function useSaveExcessItem(kind: DocKind, docId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: number; body: ExcessItemInput }) =>
+      customFetch<ExcessItem>(id ? `/api/reconcile/excess-items/${id}` : `/api/reconcile/doc/${kind}/${docId}/excess-items`, {
+        method: id ? "PUT" : "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["reconcile", "excess-breakdown", kind, docId] }),
+  });
+}
+
+export function useRemoveExcessItem(kind: DocKind, docId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => customFetch<{ removed: boolean }>(`/api/reconcile/excess-items/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["reconcile", "excess-breakdown", kind, docId] }),
+  });
+}

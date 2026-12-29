@@ -183,7 +183,6 @@ const SOURCE_TABS: { value: AdviceSource | "ALL"; label: string }[] = [
   { value: "ALL", label: "All" },
   { value: "LOGGED", label: "Client advices" },
   { value: "RECEIPT", label: "Knocked off" },
-  { value: "DOCUMENT", label: "On documents" },
 ];
 const SOURCE_TONE = { LOGGED: "blue", RECEIPT: "green", DOCUMENT: "violet" } as const;
 
@@ -212,7 +211,7 @@ export default function PaymentAdvicesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-heading font-semibold">Payment <span className="font-accent text-primary">advices</span></h1>
-          <p className="text-sm text-muted-foreground">Every payment has an advice with our own ID: client advices logged here, knocked-off payments, and payments recorded on documents.</p>
+          <p className="text-sm text-muted-foreground">Every payment knocked off on Receive Payment has an advice with our own ID. Client advices can also be logged here before the money arrives.</p>
         </div>
         <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> Log an advice</Button>
       </div>

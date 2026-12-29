@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Link } from "wouter";
 import { AlertCircle, CreditCard, Loader2, Plus, X } from "lucide-react";
 import { type Invoice, type Client, type DebitNote, useCreateInvoicePayment, useListInvoicePayments, useCreateLocationInvoicePayment, useListLocationInvoicePayments, useCreateDebitNotePayment, useListDebitNotePayments } from "@/api-client";
 import { Button } from "@/components/ui/button";
@@ -871,26 +872,12 @@ export function TrackingModal({
 
               {paymentTotals.outstanding >
                 0 && (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setPaymentForm(
-                      {
-                        ...emptyPaymentForm,
-                        grossAmount:
-                          paymentTotals.outstanding.toFixed(
-                            2,
-                          ),
-                      },
-                    );
-
-                    setShowPaymentForm(
-                      true,
-                    );
-                  }}
-                >
-                  <Plus className="mr-2 h-4 w-4" />
-                  Record Payment
+                <Button size="sm" asChild>
+                  {/* payments are knocked off on Receive Payment only, so each is tied to a bank receipt */}
+                  <Link href="/receive-payment">
+                    <Plus className="mr-2 h-4 w-4" />
+                    Knock off on Receive Payment
+                  </Link>
                 </Button>
               )}
             </div>

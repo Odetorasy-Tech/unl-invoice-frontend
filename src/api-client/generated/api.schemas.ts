@@ -1068,6 +1068,8 @@ export const WccInputWccType = {
 export interface WccInput {
   /** @nullable */
   wccNumber?: string | null;
+  /** the client location the WCC is for (rates and currency come from it); the API reads it as location_id */
+  locationId?: number | null;
   wccType: WccInputWccType;
   clientId: number;
   /** @nullable */

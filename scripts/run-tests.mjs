@@ -1,13 +1,13 @@
 // Runs the frontend unit tests (src/**/*.test.ts) with Node's own test runner.
-// No test packages are needed: each test and the files it imports are compiled with the
-// TypeScript already in devDependencies, "@/..." imports are pointed at the compiled copies,
+// No test packages are needed: each test and the files it imports are compiled with esbuild
+// (installed with Vite), "@/..." imports are pointed at the compiled copies,
 // and "@/api-client" is swapped for a small stub (tests never call the real API).
 //   npm test
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import ts from "typescript";
+import { transformSync } from "esbuild";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const src = path.join(root, "src");
@@ -41,10 +41,13 @@ function compile(file) {
     if (!rel.startsWith(".")) rel = `./${rel}`;
     return `${lead}${q}${rel}${q}`;
   });
-  const js = ts.transpileModule(code, {
-    fileName: file,
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, verbatimModuleSyntax: false },
-  }).outputText;
+  const js = transformSync(code, {
+    loader: file.endsWith(".tsx") ? "tsx" : "ts",
+    format: "esm",
+    target: "es2022",
+    jsx: "automatic",
+    sourcefile: file,
+  }).code;
   fs.mkdirSync(path.dirname(outPath(file)), { recursive: true });
   fs.writeFileSync(outPath(file), js);
   deps.forEach(compile);

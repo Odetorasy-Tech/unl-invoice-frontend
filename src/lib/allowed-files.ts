@@ -21,6 +21,9 @@ export function isAllowedFile(file: { name: string }): boolean {
 export function splitAllowed<T extends { name: string }>(files: T[]): { ok: T[]; rejected: string[] } {
   const ok: T[] = [];
   const rejected: string[] = [];
-  for (const f of files) (isAllowedFile(f) ? ok : rejected).push(f);
-  return { ok, rejected: rejected.map((f) => f.name) };
+  for (const f of files) {
+    if (isAllowedFile(f)) ok.push(f);
+    else rejected.push(f.name);
+  }
+  return { ok, rejected };
 }

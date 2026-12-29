@@ -238,60 +238,7 @@ export const useUpdateInvoiceTracking = <
 // BULK INVOICE PAYMENT
 // ============================================================
 
-export const bulkPaymentInvoices = async (
-  data: {
-    invoiceIds: number[];
-    paymentAdviceNumber: string;
-  },
-  options?: RequestInit,
-): Promise<{
-  updated: number;
-}> => {
-  return customFetch<{ updated: number }>(
-    "/api/invoices/bulk-payment",
-    {
-      ...options,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-      },
-      body: JSON.stringify(data),
-    },
-  );
-};
-
-export const useBulkPaymentInvoices = <
-  TError = ErrorResponse,
-  TContext = MutationContext,
->(
-  options?: {
-    mutation?: UseMutationOptions<
-      { updated: number },
-      TError,
-      {
-        invoiceIds: number[];
-        paymentAdviceNumber: string;
-      },
-      TContext
-    >;
-    request?: RequestInit;
-  },
-): UseMutationResult<
-  { updated: number },
-  TError,
-  {
-    invoiceIds: number[];
-    paymentAdviceNumber: string;
-  },
-  TContext
-> => {
-  return useMutation({
-    mutationFn: (data) =>
-      bulkPaymentInvoices(data, options?.request),
-    ...options?.mutation,
-  });
-};
+// bulkPaymentInvoices removed: POST /api/invoices/bulk-payment was taken out (audit M4); use Receive payment.
 
 
 // ============================================================

@@ -74,7 +74,7 @@ export function getInvoiceCodePrefix(clientCode: string): string {
 export function buildInvoicePrefix(
   clientCode: string,
   isoDate: string,
-  client?: { invoiceProfile?: unknown } | null,
+  client?: object | null,
 ): string {
   const [yyyy, mm] = isoDate.split("-");
   const yy = (yyyy || "").slice(-2);

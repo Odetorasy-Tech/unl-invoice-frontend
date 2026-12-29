@@ -529,13 +529,13 @@ function InvoiceForm() {
       bankAccountId = undefined; // no bank details on a pro forma
     } else if (pm === "split") {
       const clean = (rawSplits || []).filter((s) => s.bankAccountId);
-      if (clean.length === 0) return toast({ title: "Add at least one payment part", variant: "destructive" });
+      if (clean.length === 0) { toast({ title: "Add at least one payment part", variant: "destructive" }); return; }
       const sum = clean.reduce((a, s) => a + toNum(s.percent), 0);
-      if (Math.round(sum * 100) / 100 !== 100) return toast({ title: "Parts must add up to 100%", description: `Now: ${sum}%.`, variant: "destructive" });
+      if (Math.round(sum * 100) / 100 !== 100) { toast({ title: "Parts must add up to 100%", description: `Now: ${sum}%.`, variant: "destructive" }); return; }
       splits = clean;
       bankAccountId = clean[0].bankAccountId;
     } else {
-      if (!singleBank) return toast({ title: "Choose a bank account", description: "Pick the account this invoice is paid into.", variant: "destructive" });
+      if (!singleBank) { toast({ title: "Choose a bank account", description: "Pick the account this invoice is paid into.", variant: "destructive" }); return; }
       bankAccountId = singleBank;
     }
 

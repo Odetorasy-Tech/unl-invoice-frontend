@@ -246,7 +246,7 @@ export default function ServiceEntriesPage() {
           <h1 className="text-heading font-semibold">Service <span className="font-accent text-primary">entries</span></h1>
           <p className="text-sm text-muted-foreground">Each SE comes from a WCC and is billed by one or more invoices.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" asChild>
             <Link href="/reconcile">Reconcile</Link>
           </Button>

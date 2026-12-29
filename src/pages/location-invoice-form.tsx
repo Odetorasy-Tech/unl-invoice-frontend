@@ -210,7 +210,7 @@ function LocationInvoiceForm() {
   // hours or days per rate (one, not both); quantities per catering category (credits may be negative)
   const linesPayload = () => {
     if (kind === "RIG_RATE") {
-      const rateHours = activeRates.flatMap((r) => {
+      const rateHours = activeRates.flatMap((r): { rateId: number; billableDays?: number; hoursWorked?: number }[] => {
         const e = rateInputs[r.id];
         const days = parseFloat(e?.billableDays || "");
         const hours = parseFloat(e?.hoursWorked || "");
@@ -241,12 +241,12 @@ function LocationInvoiceForm() {
   const batchPrefix = () => buildInvoicePrefix(client?.code || "", `${uiYear}-${uiMonth}-01`, client);
 
   const goToPreview = async () => {
-    if (!locationId || !period.trim()) return toast({ title: "Choose a location and fill in the period", variant: "destructive" });
+    if (!locationId || !period.trim()) { toast({ title: "Choose a location and fill in the period", variant: "destructive" }); return; }
     setWorking(true);
     setWarnings([]);
     try {
       const data = await preview();
-      if (data.warnings?.length) return setWarnings(data.warnings);
+      if (data.warnings?.length) { setWarnings(data.warnings); return; }
       // one prefix for the batch: the API gives that many free numbers in a row
       const numbers = await nextNumbers(batchPrefix(), data.splits.length);
       setRows(data.splits.map((s, i) => ({
@@ -264,13 +264,13 @@ function LocationInvoiceForm() {
 
   // ── edit: recalculate this invoice's part ──
   const recalculate = async () => {
-    if (!locationId || !period.trim()) return toast({ title: "Fill in the period", variant: "destructive" });
+    if (!locationId || !period.trim()) { toast({ title: "Fill in the period", variant: "destructive" }); return; }
     setWorking(true);
     try {
       const data = await preview();
       if (data.warnings?.length) toast({ title: "Warning", description: data.warnings[0], variant: "destructive" });
       const match = (data.splits || []).find((s) => s.currency === saved?.currency) || data.splits?.[0];
-      if (!match) return toast({ title: "Nothing to bill for these hours or quantities", variant: "destructive" });
+      if (!match) { toast({ title: "Nothing to bill for these hours or quantities", variant: "destructive" }); return; }
       setPayable({ splitPercent: match.percent, splitAmount: match.splitAmount, currency: match.currency, bankName: match.bankName });
       toast({ title: "Amount recalculated", description: "Check the new figure, then save." });
     } catch (err) {
@@ -398,7 +398,7 @@ function LocationInvoiceForm() {
   });
 
   const saveNew = async () => {
-    if (rows.some((r) => !r.invoiceNumber.trim())) return toast({ title: "Every invoice needs a number", variant: "destructive" });
+    if (rows.some((r) => !r.invoiceNumber.trim())) { toast({ title: "Every invoice needs a number", variant: "destructive" }); return; }
     createdIds.current = [];
     failedFiles.current = [];
     progress.start("Creating location invoices");
@@ -432,7 +432,7 @@ function LocationInvoiceForm() {
   };
 
   const saveEdit = async () => {
-    if (!invoiceNumber.trim()) return toast({ title: "The invoice number is required", variant: "destructive" });
+    if (!invoiceNumber.trim()) { toast({ title: "The invoice number is required", variant: "destructive" }); return; }
     progress.start("Updating location invoice");
     try {
       progress.begin("details", "Saving your changes…");

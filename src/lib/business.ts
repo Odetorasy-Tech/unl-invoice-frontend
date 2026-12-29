@@ -104,8 +104,9 @@ function merge<T extends object>(defaults: T, stored: unknown): T {
 }
 
 /** A client's invoice layout and form defaults (missing values: the defaults). */
-export function clientProfile(client: { invoiceProfile?: unknown } | null | undefined): ClientProfile {
-  return merge(CLIENT_DEFAULTS, client?.invoiceProfile);
+export function clientProfile(client: object | null | undefined): ClientProfile {
+  // any client-like object: the generated Client type does not list invoiceProfile yet
+  return merge(CLIENT_DEFAULTS, (client as { invoiceProfile?: unknown } | null | undefined)?.invoiceProfile);
 }
 
 let companyCache: Promise<CompanyProfile> | null = null;

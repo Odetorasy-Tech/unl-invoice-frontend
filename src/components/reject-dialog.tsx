@@ -62,9 +62,9 @@ export function RejectDialog({ target, open, onOpenChange, onDone }: {
 
   const save = async (what: "reject" | "resubmit" | "undo") => {
     if (!target) return;
-    if (what !== "undo" && !date) return toast({ title: "Pick a date", variant: "destructive" });
+    if (what !== "undo" && !date) { toast({ title: "Pick a date", variant: "destructive" }); return; }
     if (what === "resubmit" && date < day(target.rejectedDate)) {
-      return toast({ title: "The resubmitted date is before the rejection", description: `Rejected on ${pretty(day(target.rejectedDate))}.`, variant: "destructive" });
+      { toast({ title: "The resubmitted date is before the rejection", description: `Rejected on ${pretty(day(target.rejectedDate))}.`, variant: "destructive" }); return; }
     }
     const body =
       what === "reject" ? { rejectedDate: date } : what === "resubmit" ? { resubmittedDate: date } : { rejectedDate: null };

@@ -49,6 +49,9 @@ export type PaymentAdviceInput = {
 
 const ADVICES = ["payment-advices"];
 
+/** The advice as a PDF (opens in a new tab, ready to print). */
+export const paymentAdvicePdfUrl = (id: number) => apiUrl(`/api/payment-advices/${id}/pdf`);
+
 export function usePaymentAdvices(clientId?: number, q?: string, source?: AdviceSource) {
   return useQuery({
     queryKey: [...ADVICES, clientId ?? null, q ?? "", source ?? ""],

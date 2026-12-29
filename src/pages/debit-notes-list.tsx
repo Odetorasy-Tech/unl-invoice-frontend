@@ -1,3 +1,4 @@
+import { ExcelLink } from "@/components/excel-link";
 import { memo, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Banknote, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -212,6 +213,7 @@ export default function DebitNoteList() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">Search, sort and track payment status across all debit notes.</p>
         </div>
+        <ExcelLink path="/api/debit-notes" />
       </div>
 
       <CountTabs

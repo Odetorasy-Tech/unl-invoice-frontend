@@ -1,5 +1,6 @@
 // All invoices: normal and location invoices, pro formas and debit notes in one list.
 // The API filters, sorts, counts and totals; only the page on screen is loaded (/api/documents).
+import { ExcelLink } from "@/components/excel-link";
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -171,6 +172,7 @@ export default function Invoices() {
           <p className="mt-1.5 text-sm text-muted-foreground">Invoices, location invoices, pro formas and debit notes in one list.</p>
         </div>
         <div className="flex flex-wrap gap-2.5">
+          <ExcelLink className="h-11 gap-2" path={`/api/documents?${(() => { const x = new URLSearchParams(params); x.set("page", "1"); x.set("pageSize", "50000"); return x.toString(); })()}`} />
           <Button variant="outline" className="h-11" onClick={() => setBulkOpen(true)}>
             <Upload className="h-4 w-4" /> Upload sheet
           </Button>

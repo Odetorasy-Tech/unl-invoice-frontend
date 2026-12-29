@@ -1,3 +1,4 @@
+import { serverPdfOr } from "@/lib/server-pdf";
 import { nextNumbers } from "@/lib/numbering";
 import { refreshAfterChange } from "@/api-client/refresh";
 import { WccInvoicingSource } from "@/components/wcc-invoicing-source";
@@ -746,7 +747,7 @@ export default function WccDetail() {
 
     await dl.run(async (progress) => {
       const bytes = await buildPackage({
-        renderBase: () => generateWccPdfBlob({ ...wcc }, client, user?.signature, { useEffectiveQuantityOnly }),
+        renderBase: () => serverPdfOr("wcc", wcc.id, () => generateWccPdfBlob({ ...wcc }, client, user?.signature, { useEffectiveQuantityOnly }), { effectiveQuantityOnly: useEffectiveQuantityOnly }),
         documents: (wcc.documents ?? []).map((d) => ({ objectPath: d.objectPath, filename: d.filename, contentType: d.contentType })),
         progress,
       });

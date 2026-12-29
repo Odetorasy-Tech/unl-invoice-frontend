@@ -1,3 +1,4 @@
+import { serverPdfOr } from "@/lib/server-pdf";
 import { useState } from "react";
 import { RejectDialog, isOpenRejection } from "@/components/reject-dialog";
 import { Link, useLocation, useParams } from "wouter";
@@ -161,7 +162,8 @@ export default function DebitNoteDetail() {
     if (!debitNote) return;
     setIsPrinting(true);
     try {
-      const blob = await generateDebitNotePdfBlob(toPayload(debitNote), users);
+      const pdf = await serverPdfOr("debit-note", debitNote.id, () => generateDebitNotePdfBlob(toPayload(debitNote), users));
+      const blob = pdf instanceof Blob ? pdf : new Blob([pdf], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
       if (isTouchDevice()) {
         // iOS/Android can't print from a hidden frame; the viewer has its own print/share
@@ -197,7 +199,7 @@ export default function DebitNoteDetail() {
     if (!debitNote) return;
     await dl.run(async (progress) => {
       const bytes = await buildPackage({
-        renderBase: async () => (await generateDebitNotePdfBlob(toPayload(debitNote), users)).arrayBuffer(),
+        renderBase: () => serverPdfOr("debit-note", debitNote.id, async () => (await generateDebitNotePdfBlob(toPayload(debitNote), users)).arrayBuffer()),
         documents,
         progress,
       });

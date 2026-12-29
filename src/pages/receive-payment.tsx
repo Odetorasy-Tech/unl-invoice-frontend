@@ -1,5 +1,6 @@
 // Receive payment: log the money, then knock it off against invoices (with VAT / WHT / NCD),
 // or keep it waiting for the client's payment advice.
+import { ExcelLink } from "@/components/excel-link";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ChevronRight, Loader2, Mail, RotateCcw, Sparkles, Trash2, Wallet } from "lucide-react";
@@ -221,12 +222,15 @@ export default function ReceivePaymentPage() {
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6 pb-20">
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="text-heading font-semibold">Receive <span className="font-accent text-primary">payment</span></h1>
         <p className="text-sm text-muted-foreground">
           Enter the money, tick the invoices it paid, check the deductions, knock off. No payment advice yet? Log it and
           ask the client for it.
         </p>
+      </div>
+        <ExcelLink path="/api/payments/receipts" label="Payments received (Excel)" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">

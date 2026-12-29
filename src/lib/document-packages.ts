@@ -1,6 +1,7 @@
 // Builds a document's PDF package in the browser (the document plus its supporting documents),
 // uploads it to private storage, and returns where it is. The server then just sends it
 // (email, approval, SAP) instead of drawing the PDF itself.
+import { serverPdfOr } from "@/lib/server-pdf";
 import {
   customFetch,
   getInvoice,
@@ -62,18 +63,18 @@ async function parts(kind: PackageKind, id: number, opts: { useEffectiveQuantity
     const [invoice, docs, us] = await Promise.all([getInvoice(id), listInvoiceDocuments(id), users()]);
     const client = allClients.find((c) => c.id === invoice.clientId);
     if (!client) throw new Error(`Client of invoice ${invoice.invoiceNumber} not found`);
-    return { title: invoice.invoiceNumber, renderBase: () => generateInvoicePdfBytes(invoice, client, us), documents: docsOf(docs as any) };
+    return { title: invoice.invoiceNumber, renderBase: () => serverPdfOr("invoice", id, () => generateInvoicePdfBytes(invoice, client, us)), documents: docsOf(docs as any) };
   }
   if (kind === "LOCATION_INVOICE") {
     const [invoice, docs, us] = await Promise.all([getLocationInvoice(id), listLocationInvoiceDocuments(id), users()]);
-    return { title: invoice.invoiceNumber, renderBase: () => generateLocationInvoicePdfBytes(invoice, allClients, us), documents: docsOf(docs as any) };
+    return { title: invoice.invoiceNumber, renderBase: () => serverPdfOr("location-invoice", id, () => generateLocationInvoicePdfBytes(invoice, allClients, us)), documents: docsOf(docs as any) };
   }
   const [wcc, sender] = await Promise.all([getWcc(id), me()]);
   const client = allClients.find((c) => c.id === (wcc as any).clientId);
   if (!client) throw new Error("Client of this WCC not found");
   return {
     title: String((wcc as any).wccNumber ?? `WCC ${id}`),
-    renderBase: () => generateWccPdfBlob({ ...wcc }, client, sender?.signature, { useEffectiveQuantityOnly: opts.useEffectiveQuantityOnly }),
+    renderBase: () => serverPdfOr("wcc", id, () => generateWccPdfBlob({ ...wcc }, client, sender?.signature, { useEffectiveQuantityOnly: opts.useEffectiveQuantityOnly }), { effectiveQuantityOnly: opts.useEffectiveQuantityOnly }),
     documents: docsOf((wcc as any).documents),
   };
 }

@@ -1,3 +1,4 @@
+import { serverPdfOr } from "@/lib/server-pdf";
 import { DocumentFlowCard } from "@/components/document-flow";
 import { RejectDialog, isOpenRejection } from "@/components/reject-dialog";
 import { DocSizeBadge } from "@/components/doc-size-badge";
@@ -349,7 +350,7 @@ export default function LocationInvoiceDetail() {
     if (!invoice || clients.length === 0) return;
     await dl.run(async (progress) => {
       const bytes = await buildPackage({
-        renderBase: () => generateLocationInvoicePdfBytes(invoice, clients, users),
+        renderBase: () => serverPdfOr("location-invoice", invoice.id, () => generateLocationInvoicePdfBytes(invoice, clients, users)),
         documents,
         progress,
       });

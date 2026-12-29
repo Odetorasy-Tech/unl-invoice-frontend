@@ -1,5 +1,6 @@
 // Service entries (SE): WCC -> SE -> invoice.
 // "All SEs" to search and edit; "Needs linking" for what the automatic linking could not settle.
+import { ExcelLink } from "@/components/excel-link";
 import { useState } from "react";
 import { Link } from "wouter";
 import { Link2, Loader2, Plus, RefreshCw, Search } from "lucide-react";
@@ -247,6 +248,7 @@ export default function ServiceEntriesPage() {
           <p className="text-sm text-muted-foreground">Each SE comes from a WCC and is billed by one or more invoices.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <ExcelLink path="/api/service-entries" />
           <Button variant="outline" asChild>
             <Link href="/reconcile">Reconcile</Link>
           </Button>

@@ -1,3 +1,4 @@
+import { serverPdfOr } from "@/lib/server-pdf";
 import { DocumentFlowCard } from "@/components/document-flow";
 import { RejectDialog, isOpenRejection } from "@/components/reject-dialog";
 import { DocSizeBadge } from "@/components/doc-size-badge";
@@ -344,7 +345,7 @@ export default function InvoiceDetail() {
     if (!invoice || !client) return;
     await dl.run(async (progress) => {
       const bytes = await buildPackage({
-        renderBase: () => generateInvoicePdfBytes(invoice, client, users),
+        renderBase: () => serverPdfOr("invoice", invoice.id, () => generateInvoicePdfBytes(invoice, client, users)),
         documents,
         progress,
       });

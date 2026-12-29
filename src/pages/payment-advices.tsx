@@ -4,14 +4,16 @@
 // - Knocked off: made when a bank receipt is knocked off with no logged advice to link to.
 // - Recorded on document: made when a payment is entered straight on an invoice or debit note.
 // Advices made from a payment keep their items; only the client's number, date and note change.
+import { ExcelLink } from "@/components/excel-link";
 import { Link } from "wouter";
 import { useMemo, useState } from "react";
-import { Ban, Loader2, Plus } from "lucide-react";
+import { Ban, Loader2, Plus, Printer } from "lucide-react";
 import {
   apiErrorMessage,
   useCancelPaymentAdvice,
   useListClients,
   useOpenItems,
+  paymentAdvicePdfUrl,
   usePaymentAdvices,
   useSavePaymentAdvice,
   type AdviceSource,
@@ -169,6 +171,11 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
         </div>
         <DialogFooter className="items-center gap-3">
           <span className="mr-auto text-sm text-muted-foreground">Net on this advice: {currency} {money(total)}</span>
+          {edit && (
+            <Button asChild variant="outline" className="gap-2">
+              <a href={paymentAdvicePdfUrl(edit.id)} target="_blank" rel="noopener noreferrer"><Printer className="h-4 w-4" /> Print</a>
+            </Button>
+          )}
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={submit} disabled={save.isPending}>
             {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save advice
@@ -213,7 +220,10 @@ export default function PaymentAdvicesPage() {
           <h1 className="text-heading font-semibold">Payment <span className="font-accent text-primary">advices</span></h1>
           <p className="text-sm text-muted-foreground">Every payment knocked off on Receive Payment has an advice with our own ID. Client advices can also be logged here before the money arrives.</p>
         </div>
-        <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> Log an advice</Button>
+        <div className="flex flex-wrap gap-2">
+          <ExcelLink path={`/api/payment-advices?${new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(source !== "ALL" ? { source } : {}) })}`} />
+          <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> Log an advice</Button>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <Tabs className="min-w-0 max-w-full" value={source} onValueChange={(v) => setSource(v as AdviceSource | "ALL")}>
@@ -260,7 +270,10 @@ export default function PaymentAdvicesPage() {
                         <span className="text-xs text-muted-foreground">waiting</span>
                       )}
                     </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
+                    <TableCell onClick={(e) => e.stopPropagation()} className="whitespace-nowrap">
+                      <Button asChild aria-label="Print" size="icon" variant="ghost" title="Print">
+                        <a href={paymentAdvicePdfUrl(a.id)} target="_blank" rel="noopener noreferrer"><Printer className="h-4 w-4" /></a>
+                      </Button>
                       {!a.cancelledAt && !a.receiptId && a.source === "LOGGED" && (
                         <Button aria-label="Cancel" size="icon" variant="ghost" title="Cancel" onClick={() => doCancel(a)}><Ban className="h-4 w-4" /></Button>
                       )}

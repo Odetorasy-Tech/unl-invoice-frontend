@@ -1,3 +1,4 @@
+import { ExcelLink } from "@/components/excel-link";
 import { memo, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ClipboardCheck, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
@@ -264,6 +265,7 @@ export default function WccList() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">Search, sort and track WCCs, and turn their lines into invoices.</p>
         </div>
+        <ExcelLink path="/api/wccs" />
       </div>
 
       <CountTabs

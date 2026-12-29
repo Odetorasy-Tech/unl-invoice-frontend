@@ -1,6 +1,7 @@
 // Reconciliation of WCCs and Pro Forma Invoices (PFIs) with their SEs.
 // Pick WCC or PFI, then a document: its SEs (counted by their invoiced value), coverage, excess,
 // where excess went. Or look up an SE: what it was issued against and what happened to its excess.
+import { ExcelLink } from "@/components/excel-link";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Search } from "lucide-react";
@@ -129,12 +130,15 @@ export default function ReconcilePage() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 className="text-heading font-semibold">Reconcile <span className="font-accent text-primary">SEs</span></h1>
         <p className="text-sm text-muted-foreground">
           SEs count against the WCC or PFI they were issued against once they are invoiced. Excess can be used on another
           document of the same kind: WCC excess on WCCs, PFI excess on PFIs.
         </p>
+      </div>
+        <ExcelLink path={`/api/reconcile?kind=${kind}`} />
       </div>
 
       <div className="flex flex-wrap items-center gap-3">

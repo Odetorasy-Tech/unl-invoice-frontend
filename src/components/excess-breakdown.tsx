@@ -2,6 +2,7 @@
 // its SEs billed (quantity, rate, amount), which SE went past the allowance, and a log of the
 // explained excess (e.g. "2 days x $10,000 = $20,000 on Operating rate, SE 123").
 // Suggestions come from the comparison; a person logs them (or adds their own) so it is on record.
+import { ExcelLink } from "@/components/excel-link";
 import { useState } from "react";
 import { Link } from "wouter";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -331,9 +332,12 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium">Excess log ({data.logged.length})</p>
+          <div className="flex flex-wrap gap-2">
+          {data.logged.length > 0 && <ExcelLink path={`/api/reconcile/doc/${kind}/${docId}/excess-breakdown`} className="h-8 gap-2 text-xs" />}
           <Button size="sm" variant="outline" onClick={() => setAdding(true)} disabled={!data.ses.length}>
             <Plus className="mr-1 h-4 w-4" /> Add a line
           </Button>
+          </div>
         </div>
         {data.logged.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing logged yet. Log the suggestions above, or add a line by hand.</p>

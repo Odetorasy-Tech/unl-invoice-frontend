@@ -2,7 +2,7 @@
 // or keep it waiting for the client's payment advice.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { Loader2, Mail, RotateCcw, Sparkles, Trash2, Wallet } from "lucide-react";
+import { ChevronRight, Loader2, Mail, RotateCcw, Sparkles, Trash2, Wallet } from "lucide-react";
 import {
   apiErrorMessage,
   pickForAmount,
@@ -575,7 +575,7 @@ function Waiting({ onPick, activeId }: { onPick: (r: Receipt) => void; activeId:
           {data.map((r) => (
             <div key={r.id} className={cn("flex items-center gap-2 px-4 py-2.5", activeId === r.id && "bg-primary/5")}>
               <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onPick(r)}>
-                <p className="text-sm font-medium">{r.clientCode} · {r.currency} {money(r.amount)}</p>
+                <p className="text-sm font-medium"><span className="font-mono text-xs text-muted-foreground">{r.internalId}</span> · {r.clientCode} · {r.currency} {money(r.amount)}</p>
                 <p className="text-xs text-muted-foreground">
                   {prettyDate(r.receivedDate)}{r.bankReference ? ` · ${r.bankReference}` : ""} ·{" "}
                   {r.adviceRequestedAt ? `asked ${prettyDate(r.adviceRequestedAt)}` : "not asked yet"}
@@ -622,14 +622,15 @@ function RecentReceipts() {
       <div className="max-h-96 divide-y overflow-y-auto">
         {data.slice(0, 50).map((r) => (
           <div key={r.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-            <div className="min-w-0 flex-1">
+            <Link href={`/payments/${r.id}`} className="nudge-on-hover min-w-0 flex-1 rounded-lg hover:text-primary">
               <p className="font-medium">
-                {r.clientCode} · {r.currency} {money(r.amount)} <ToneBadge tone="green" className="ml-1">{r.items.length} doc{r.items.length === 1 ? "" : "s"}</ToneBadge>
+                <span className="font-mono text-xs text-muted-foreground">{r.internalId}</span> · {r.clientCode} · {r.currency} {money(r.amount)} <ToneBadge tone="green" className="ml-1">{r.items.length} doc{r.items.length === 1 ? "" : "s"}</ToneBadge>
+                <ChevronRight className="nudge ml-1 inline h-4 w-4 text-muted-foreground" aria-hidden />
               </p>
               <p className="text-xs text-muted-foreground">
-                {prettyDate(r.receivedDate)}{r.paymentAdviceNumber ? ` · PA ${r.paymentAdviceNumber}` : ""}{r.bankReference ? ` · ${r.bankReference}` : ""}
+                {prettyDate(r.receivedDate)}{r.paymentAdviceNumber ? ` · PA ${r.paymentAdviceNumber}` : ""}{r.bankReference ? ` · ${r.bankReference}` : ""} · open for totals and print
               </p>
-            </div>
+            </Link>
             <Button
               variant="outline" size="sm" className="gap-1.5"
               onClick={async () => {

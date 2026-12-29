@@ -17,6 +17,8 @@ export type CompanyProfile = {
   defaultPaymentTermsDays: number;
   numberPrefix: string;
   defaultClientCode: string;
+  /** payment IDs look like <prefix>-<year>-0001 */
+  paymentIdPrefix: string;
   attentionLine: string;
 };
 
@@ -68,6 +70,7 @@ export const COMPANY_DEFAULTS: CompanyProfile = {
   defaultPaymentTermsDays: 15,
   numberPrefix: "UNL",
   defaultClientCode: "BORR",
+  paymentIdPrefix: "PMT",
   attentionLine: "Attention: Accounts Payable Department",
 };
 

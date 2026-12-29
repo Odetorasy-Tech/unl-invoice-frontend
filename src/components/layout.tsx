@@ -363,12 +363,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-[100dvh] w-full bg-shell pt-[env(safe-area-inset-top)] text-foreground lg:pt-0">
+    <div className="flex h-[100dvh] w-full bg-shell pt-[env(safe-area-inset-top)] text-foreground lg:pt-0 print:block print:h-auto print:bg-white">
       <BulkInvoiceDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       {/* Desktop sidebar (xl and up) */}
       <aside
         className={cn(
-          "hidden shrink-0 flex-col bg-sidebar transition-[width] duration-300 ease-out xl:flex",
+          "hidden shrink-0 flex-col bg-sidebar transition-[width] duration-300 ease-out xl:flex print:!hidden",
           collapsed ? "w-[72px]" : "w-[270px]",
         )}
       >
@@ -425,9 +425,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </Sheet>
 
       {/* Main column: inset rounded panel on lg+, edge to edge below */}
-      <div className="flex min-w-0 flex-1 flex-col lg:p-3 xl:p-4 xl:pl-0">
-        <div data-shell className="flex h-full min-h-0 flex-col overflow-hidden bg-background lg:rounded-2xl lg:border lg:shadow-sm">
-          <header data-topbar className="relative z-10 flex h-16 shrink-0 items-center justify-between gap-3 border-b bg-background/80 px-4 backdrop-blur md:px-6">
+      <div className="flex min-w-0 flex-1 flex-col lg:p-3 xl:p-4 xl:pl-0 print:block print:p-0">
+        <div data-shell className="flex h-full min-h-0 flex-col overflow-hidden bg-background lg:rounded-2xl lg:border lg:shadow-sm print:block print:h-auto print:overflow-visible print:border-0 print:shadow-none">
+          <header data-topbar className="relative z-10 flex h-16 print:hidden shrink-0 items-center justify-between gap-3 border-b bg-background/80 px-4 backdrop-blur md:px-6">
             <div className="flex min-w-0 items-center gap-2">
               <Button
                 variant="ghost"
@@ -488,7 +488,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </header>
 
           {/* relative: absolutely positioned descendants (Radix hidden selects, sr-only) must be clipped by this scroller, not spill into the window scroll */}
-          <main data-scroller className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+          <main data-scroller className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain print:overflow-visible">
             <div className="mx-auto w-full max-w-[1440px] p-4 pb-[calc(7rem+env(safe-area-inset-bottom))] md:p-6 md:pb-8 2xl:p-8">{children}</div>
           </main>
         </div>
@@ -496,7 +496,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {/* Phone bottom bar */}
         <nav
           aria-label="Quick navigation"
-          className="fixed inset-x-0 bottom-0 z-40 flex items-stretch border-t bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-stretch border-t bg-card/95 print:hidden pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(0,0,0,0.06)] backdrop-blur md:hidden"
         >
           {bottomItems.map(bottomLink)}
           {canCreate && <div className="flex flex-1 items-center justify-center">

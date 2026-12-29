@@ -1,6 +1,7 @@
 // Payment advices: log a client's advice with our own ID (PA-2026-0001), even before the client's
 // number is known; list which invoices it pays. Money is still knocked off on Receive Payment; an
 // advice number used there links the receipt to the advice here.
+import { Link } from "wouter";
 import { useMemo, useState } from "react";
 import { Ban, Loader2, Plus } from "lucide-react";
 import {
@@ -224,7 +225,7 @@ export default function PaymentAdvicesPage() {
                     <TableCell>{a.adviceDate ?? "—"}</TableCell>
                     <TableCell className="text-right font-mono">{a.currency} {money(a.amount)}</TableCell>
                     <TableCell className="max-w-[260px] truncate text-xs">{(a.items ?? []).map((i) => i.number).join(", ")}</TableCell>
-                    <TableCell>{a.receiptId ? <Badge variant="outline">Knocked off</Badge> : <span className="text-xs text-muted-foreground">waiting</span>}</TableCell>
+                    <TableCell>{a.receiptId ? <Link href={`/payments/${a.receiptId}`} className="hover:underline"><Badge variant="outline">Knocked off · open payment</Badge></Link> : <span className="text-xs text-muted-foreground">waiting</span>}</TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       {!a.cancelledAt && !a.receiptId && (
                         <Button aria-label="Cancel" size="icon" variant="ghost" title="Cancel" onClick={() => doCancel(a)}><Ban className="h-4 w-4" /></Button>

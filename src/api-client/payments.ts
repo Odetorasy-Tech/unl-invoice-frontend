@@ -1,7 +1,7 @@
 // Receive payments: open invoices with suggested deductions, receipts and knock-off.
 import { refreshAfterChange } from "./refresh";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { customFetch } from "./custom-fetch";
+import { apiUrl, customFetch } from "./custom-fetch";
 
 export type PayDocType = "INVOICE" | "LOCATION_INVOICE" | "DEBIT_NOTE";
 
@@ -43,6 +43,8 @@ export type OpenItem = {
 
 export type Receipt = {
   id: number;
+  /** our payment ID, e.g. PMT-2026-0001 */
+  internalId: string;
   clientId: number;
   clientCode: string;
   clientName: string;
@@ -203,3 +205,98 @@ export function pickForAmount(items: { key: string; net: number }[], amount: num
   }
   return out;
 }
+
+// ── Payment detail and payment report ─────────────────────────────────────
+// Money withheld by the client on each document a payment settled (all in the document's currency).
+export type PaymentAmounts = {
+  gross: number;
+  vat: number;
+  wht: number;
+  ncd: number;
+  cabotage: number;
+  /** bank charges, or the difference when the client paid more (negative) or less than expected */
+  bankCharges: number;
+  /** cabotage + bank charges/difference */
+  otherDeductions: number;
+  /** vat + wht + ncd + other */
+  totalDeductions: number;
+  net: number;
+};
+
+export type PaymentLine = PaymentAmounts & {
+  paymentLineId: number;
+  receiptId: number | null;
+  documentType: PayDocType;
+  documentId: number;
+  documentNumber: string;
+  href: string | null;
+  clientCode: string;
+  clientName: string;
+  currency: string;
+  paymentDate: string;
+  reference: string;
+};
+
+export type PaymentDetail = Receipt & {
+  lines: PaymentLine[];
+  totals: PaymentAmounts;
+  /** received but not yet knocked off onto documents */
+  unallocated: number;
+  advices: { id: number; internalId: string; clientAdviceNumber: string }[];
+};
+
+export type PaymentReportGroup = {
+  key: string;
+  receiptId: number | null;
+  /** "" for payments recorded straight on a document (no payment ID) */
+  paymentId: string;
+  recordedOnDocument: boolean;
+  clientCode: string;
+  clientName: string;
+  currency: string;
+  date: string;
+  bankReference: string;
+  adviceNumbers: string;
+  received: number | null;
+  documents: string;
+  lines: PaymentLine[];
+  totals: PaymentAmounts;
+};
+
+export type PaymentReport = {
+  from: string | null;
+  to: string | null;
+  payments: PaymentReportGroup[];
+  totals: Record<string, PaymentAmounts & { count: number }>;
+};
+
+export type PaymentReportFilters = { from?: string; to?: string; clientId?: string; currency?: string };
+
+const reportQuery = (f: PaymentReportFilters) => {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v && v !== "ALL") p.set(k, v);
+  return p.toString();
+};
+
+export function usePaymentDetail(id: number) {
+  return useQuery({
+    queryKey: [...RECEIPTS, "detail", id],
+    queryFn: () => customFetch<PaymentDetail>(`/api/payments/receipts/${id}/detail`),
+    enabled: id > 0,
+  });
+}
+
+export const paymentDetailExcelUrl = (id: number) => apiUrl(`/api/payments/receipts/${id}/detail?format=xlsx`);
+
+export function usePaymentReport(f: PaymentReportFilters) {
+  const qs = reportQuery(f);
+  return useQuery({
+    queryKey: [...RECEIPTS, "report", qs],
+    queryFn: () => customFetch<PaymentReport>(`/api/payments/report${qs ? `?${qs}` : ""}`),
+  });
+}
+
+export const paymentReportExcelUrl = (f: PaymentReportFilters) => {
+  const qs = reportQuery(f);
+  return apiUrl(`/api/payments/report?${qs ? `${qs}&` : ""}format=xlsx`);
+};

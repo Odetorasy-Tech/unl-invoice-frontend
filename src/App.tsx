@@ -23,6 +23,8 @@ const ProformasList = lazy(() => import("./pages/proformas-list"));
 const TrackerPage = lazy(() => import("./pages/tracker"));
 const ReceivePaymentPage = lazy(() => import("./pages/receive-payment"));
 const PaymentAdvicesPage = lazy(() => import("./pages/payment-advices"));
+const PaymentDetailPage = lazy(() => import("./pages/payment-detail"));
+const PaymentReportPage = lazy(() => import("./pages/payment-report"));
 const UserSettingsPage = lazy(() => import("./pages/UserSettings"));
 const LocationInvoiceFormPage = lazy(() => import("./pages/location-invoice-form"));
 const LocationInvoiceDetail = lazy(() => import("./pages/location-invoice-detail"));
@@ -100,6 +102,8 @@ const PostingsPageInMoney = () => <MoneyWorkspace><PostingsPage /></MoneyWorkspa
 const ReconcilePageInMoney = () => <MoneyWorkspace><ReconcilePage /></MoneyWorkspace>;
 const ReceivePaymentPageInMoney = () => <MoneyWorkspace><ReceivePaymentPage /></MoneyWorkspace>;
 const PaymentAdvicesPageInMoney = () => <MoneyWorkspace><PaymentAdvicesPage /></MoneyWorkspace>;
+const PaymentDetailPageInMoney = () => <MoneyWorkspace><PaymentDetailPage /></MoneyWorkspace>;
+const PaymentReportPageInMoney = () => <MoneyWorkspace><PaymentReportPage /></MoneyWorkspace>;
 
 function PageLoading() {
   return (
@@ -162,6 +166,8 @@ function Router() {
               <Route path="/tracker" component={TrackerPage} />
               <Route path="/receive-payment" component={ReceivePaymentPageInMoney} />
               <Route path="/payment-advices" component={PaymentAdvicesPageInMoney} />
+              <Route path="/payments/report" component={PaymentReportPageInMoney} />
+              <Route path="/payments/:id" component={PaymentDetailPageInMoney} />
               <Route path="/approvals/:id" component={ApprovalsPage} />
               <Route path="/settings" component={SettingsPage} />
               <Route path="/settings/:section" component={SettingsPage} />

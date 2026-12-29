@@ -120,6 +120,9 @@ export function CompanyProfileEditor() {
         <Field label="Invoice number prefix" hint="Numbers look like <prefix><client code>INV<yy><mm><nn>">
           <Input value={p.numberPrefix} onChange={(e) => set("numberPrefix", e.target.value.trim())} />
         </Field>
+        <Field label="Payment ID prefix" hint="Payment IDs look like <prefix>-<year>-0001. Changing it only affects new payments.">
+          <Input value={p.paymentIdPrefix} onChange={(e) => set("paymentIdPrefix", e.target.value.trim().toUpperCase())} />
+        </Field>
         <Field label="Client selected first on a new invoice (code)">
           <Input value={p.defaultClientCode} onChange={(e) => set("defaultClientCode", e.target.value.trim())} />
         </Field>

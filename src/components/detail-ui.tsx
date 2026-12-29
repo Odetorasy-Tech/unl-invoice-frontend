@@ -61,7 +61,7 @@ export function DetailHeader({
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex min-w-0 items-start gap-3">
-        <Button asChild variant="outline" size="icon" className="mt-0.5 shrink-0">
+        <Button asChild variant="outline" size="icon" className="mt-0.5 shrink-0 print:hidden">
           <Link href={backHref} aria-label={backLabel}><ArrowLeft className="h-4 w-4" /></Link>
         </Button>
         <div className="min-w-0">
@@ -72,7 +72,7 @@ export function DetailHeader({
           {subtitle && <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>}
         </div>
       </div>
-      {actions && <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end [&>*]:min-w-0 max-sm:[&>*]:h-auto max-sm:[&>*]:min-h-11 max-sm:[&>*]:whitespace-normal">{actions}</div>}
+      {actions && <div className="print:hidden grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end [&>*]:min-w-0 max-sm:[&>*]:h-auto max-sm:[&>*]:min-h-11 max-sm:[&>*]:whitespace-normal">{actions}</div>}
     </div>
   );
 }

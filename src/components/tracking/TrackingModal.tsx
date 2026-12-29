@@ -650,26 +650,14 @@ export function TrackingModal({
                   />
                 )}
 
-                <TrackingDateField
-                  label="Rejected Date"
-                  value={
-                    document.rejectedDate
-                      ? document.rejectedDate.slice(
-                          0,
-                          10,
-                        )
-                      : ""
-                  }
-                  onChange={(
-                    value,
-                  ) =>
-                    onSaveTracking({
-                      rejectedDate:
-                        value ||
-                        null,
-                    })
-                  }
-                />
+                {/* rejecting is done on the document itself (detail page, or the invoices list menu) */}
+                {document.rejectedDate && (
+                  <TrackingDateField
+                    label="Rejected Date"
+                    value={document.rejectedDate.slice(0, 10)}
+                    disabled
+                  />
+                )}
 
                 <TrackingDateField
                   label="Resubmitted Date"

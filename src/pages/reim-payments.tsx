@@ -353,7 +353,7 @@ export default function ReimbursableForm() {
           </Button>
         )}
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">New reimbursable <span className="font-accent text-primary">batch</span></h1>
+          <h1 className="text-heading font-semibold">New reimbursable <span className="font-accent text-primary">batch</span></h1>
           <p className="text-sm text-muted-foreground">Automatically generates paired Reimbursable and Markup invoices.</p>
         </div>
       </div>

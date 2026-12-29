@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
-import { Copy as CopyIcon, FileText, MapPin, MoreHorizontal, Plus, ReceiptText, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+import { Copy as CopyIcon, FileText, MapPin, MoreHorizontal, Plus, ReceiptText, SlidersHorizontal, Trash2, Upload, XCircle } from "lucide-react";
 import {
   customFetch,
   refreshAfterChange,
@@ -15,6 +15,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { BulkInvoiceDialog } from "@/components/bulk-invoice-dialog";
 import { ConfirmDelete } from "@/components/list/ConfirmDelete";
+import { RejectDialog, type RejectTarget, rejectActionLabel } from "@/components/reject-dialog";
 import { ActiveFilters, EmptyState, Highlight, ListPagination, SearchBox, SortHeader, type FilterChip } from "@/components/list/ListParts";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -39,6 +40,8 @@ type DocRow = {
   sub: string;
   date: string;
   dueDate: string | null;
+  rejectedDate: string | null;
+  resubmittedDate: string | null;
   currency: string;
   total: number;
   paid: boolean;
@@ -102,6 +105,7 @@ export default function Invoices() {
   const q = useDebounced(view.search);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [toDelete, setToDelete] = useState<DocRow | null>(null);
+  const [toReject, setToReject] = useState<RejectTarget | null>(null);
 
   const { data: clientsResponse } = useListClients();
   const clients = useMemo(() => (Array.isArray(clientsResponse) ? clientsResponse : []), [clientsResponse]);
@@ -161,7 +165,7 @@ export default function Invoices() {
       <BulkInvoiceDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight md:text-[40px]">
+          <h1 className="text-heading font-semibold">
             All <span className="font-accent text-primary">invoices</span>
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">Invoices, location invoices, pro formas and debit notes in one list.</p>
@@ -170,7 +174,7 @@ export default function Invoices() {
           <Button variant="outline" className="h-11" onClick={() => setBulkOpen(true)}>
             <Upload className="h-4 w-4" /> Upload sheet
           </Button>
-          <Link href="/invoices/new" className="flex h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-brand-foreground hover:opacity-90">
+          <Link href="/invoices/new" className="press flex h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-brand-foreground hover:opacity-90">
             <Plus className="h-4 w-4" /> New invoice
           </Link>
         </div>
@@ -182,7 +186,7 @@ export default function Invoices() {
             const on = filters.kind === k.value;
             return (
               <button key={k.value} type="button" role="tab" aria-selected={on} onClick={() => view.setFilter("kind", k.value)}
-                className={cn("h-9 rounded-full px-3.5 text-[13px] font-medium transition-colors", on ? "bg-brand font-semibold text-brand-foreground" : "text-muted-foreground hover:text-foreground")}>
+                className={cn("press h-9 rounded-full px-3.5 text-label font-medium", on ? "bg-brand font-semibold text-brand-foreground" : "text-muted-foreground hover:text-foreground")}>
                 {k.label} <span className="tabular-nums opacity-80">{data?.counts?.[k.value] ?? ""}</span>
               </button>
             );
@@ -253,7 +257,8 @@ export default function Invoices() {
                 <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
-            <tbody>
+            {/* rows rise in quickly when a new page or filter arrives (key = the query) */}
+            <tbody key={query} className="stagger-fast">
               {isLoading &&
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="border-t border-border"><td colSpan={7} className="px-4 py-3"><Skeleton className="h-9 rounded-lg" /></td></tr>
@@ -292,6 +297,16 @@ export default function Invoices() {
                           {(r.kind === "INVOICE" || r.kind === "PROFORMA") && (
                             <DropdownMenuItem onSelect={() => setLocation(`/invoices/${r.id}/copy`)}><CopyIcon className="mr-2 h-4 w-4" />Copy</DropdownMenuItem>
                           )}
+                          {r.kind !== "PROFORMA" && (
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                setToReject({ kind: r.kind, id: r.id, number: r.number, rejectedDate: r.rejectedDate, resubmittedDate: r.resubmittedDate })
+                              }
+                            >
+                              <XCircle className="mr-2 h-4 w-4" />
+                              {rejectActionLabel(r)}
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setToDelete(r)}>
                             <Trash2 className="mr-2 h-4 w-4" />Delete
                           </DropdownMenuItem>
@@ -318,6 +333,7 @@ export default function Invoices() {
         )}
       </section>
 
+      <RejectDialog target={toReject} open={!!toReject} onOpenChange={(o) => !o && setToReject(null)} />
       <ConfirmDelete noun="document" label={toDelete?.number ?? null} pending={deleting} onConfirm={confirmDelete} onCancel={() => setToDelete(null)} />
     </div>
   );

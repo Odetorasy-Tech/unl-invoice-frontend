@@ -250,7 +250,7 @@ export default function Tracking() {
             </div>
 
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+              <h1 className="text-heading font-semibold">
                 Tracking <span className="font-accent text-primary">centre</span>
               </h1>
 
@@ -413,15 +413,6 @@ export default function Tracking() {
           >
             <Send className="mr-2 h-4 w-4" />
             Mark Sent
-          </Button>
-
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setBulkAction("rejected")}
-          >
-            <XCircle className="mr-2 h-4 w-4" />
-            Mark Rejected
           </Button>
 
           <Button

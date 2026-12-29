@@ -206,7 +206,7 @@ export default function DebitNoteList() {
     <div className="flex flex-col gap-5 pb-24">
       <div className="flex flex-col justify-between gap-2 md:flex-row md:items-center md:gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl flex items-center gap-2">
+          <h1 className="text-heading font-semibold flex items-center gap-2">
             <Banknote className="h-6 w-6 text-primary" />
             Debit Notes
           </h1>

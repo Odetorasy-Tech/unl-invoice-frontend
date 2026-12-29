@@ -22,6 +22,10 @@
 
   --color-brand: hsl(var(--brand));
   --color-brand-foreground: hsl(var(--brand-foreground));
+  /* second accent: money coming in (collected, paid, receipts). Orange stays for actions and "you are here". */
+  --color-accent-2: hsl(var(--accent-2));
+  --color-accent-2-foreground: hsl(var(--accent-2-foreground));
+  --color-accent-2-soft: hsl(var(--accent-2) / 0.14);
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
   --color-primary-border: var(--primary-border);
@@ -90,6 +94,32 @@
   --text-9xl: 8rem;
   --text-9xl--line-height: 1;
 
+  /* Type scale for the app (fixed rem, ~1.2 steps). Use these names, not one-off pixel sizes:
+     caption 12 · label 13 · body 14 · lead 16 · title 18 · heading 30 · display 40 · figure 28 (numbers) */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.4;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.45;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.55;
+  --text-lead: 1rem;
+  --text-lead--line-height: 1.5;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.35;
+  --text-heading: 1.875rem;
+  --text-heading--line-height: 1.15;
+  --text-heading--letter-spacing: -0.02em;
+  --text-display: 2.5rem;
+  --text-display--line-height: 1.08;
+  --text-display--letter-spacing: -0.03em;
+  --text-figure: 1.75rem;
+  --text-figure--line-height: 1.15;
+  --text-figure--letter-spacing: -0.02em;
+
+  /* Motion: strong curves (built-in ease-out is too weak for UI) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -112,6 +142,8 @@
 
   --brand: 31 82% 51%;
   --brand-foreground: 31 81% 6%;
+  --accent-2: 173 64% 28%;
+  --accent-2-foreground: 0 0% 100%;
   --card: 0 0% 100%;
   --card-foreground: 30 22% 9%;
   --card-border: 36 30% 87%;
@@ -198,6 +230,8 @@
 
   --brand: 31 82% 51%;
   --brand-foreground: 31 81% 6%;
+  --accent-2: 171 52% 54%;
+  --accent-2-foreground: 172 60% 7%;
   --card: 30 22% 7%;
   --card-foreground: 35 40% 94%;
   --card-border: 33 26% 14%;
@@ -408,3 +442,82 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .font-accent { font-family: var(--app-font-serif); font-style: italic; font-weight: 400; letter-spacing: 0; }
 /* The logo's hexagon, for badges and icons */
 .hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+
+/* ─── LAYOUT: 12-column grid ─────────────────────────────────────────────────
+   <div class="grid-12"> then children take col-span-12 / lg:col-span-8 / lg:col-span-4 / sm:col-span-6 …
+   One gutter for the whole app, wider on big screens. */
+@layer components {
+  /* in a layer, so Tailwind's col-span-* utilities on the children win */
+  .grid-12 {
+    --gutter: 1rem;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--gutter);
+  }
+  @media (min-width: 1024px) { .grid-12 { --gutter: 1.25rem; } }
+  .grid-12 > * { grid-column: span 12 / span 12; min-width: 0; }
+}
+
+/* ─── BROWSER SURFACES in the brand ───────────────────────────────────────── */
+::selection { background: hsl(var(--brand) / 0.28); color: hsl(var(--foreground)); }
+html { accent-color: hsl(var(--brand)); caret-color: hsl(var(--brand)); scrollbar-color: hsl(var(--border)) transparent; }
+* { scrollbar-width: thin; }
+:where(a) { text-underline-offset: 3px; }
+.tabular, td, .text-figure { font-variant-numeric: tabular-nums; }
+
+/* ─── MICRO-INTERACTIONS ─────────────────────────────────────────────────────
+   .press: anything pressable shrinks a touch while held (160ms, strong ease-out).
+   .nudge-on-hover: a child icon with .nudge moves 2px right on hover (pointer devices only),
+   so the row itself never moves out from under the cursor. */
+.press { transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, opacity 150ms ease; }
+.press:active:not(:disabled) { transform: scale(0.97); }
+.nudge { transition: transform 200ms var(--ease-out), opacity 200ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .nudge-on-hover:hover .nudge { transform: translateX(2px); }
+  .lift-on-hover .lift { transition: transform 200ms var(--ease-out), box-shadow 200ms ease; }
+  .lift-on-hover:hover .lift { transform: translateY(-2px); box-shadow: 0 10px 24px -14px hsl(var(--foreground) / 0.35); }
+}
+tbody tr { transition: background-color 150ms ease; }
+
+/* ─── STAGGERED REVEAL ───────────────────────────────────────────────────────
+   Put .stagger on a list; its children rise in one after another (45ms apart, capped at 8,
+   so the last one starts by 360ms). Content is visible if animations never run.
+   .grow-up does the same for chart bars, growing from the baseline. */
+@keyframes unl-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes unl-fade { from { opacity: 0; } }
+@keyframes unl-grow { from { transform: scaleY(0.04); } }
+.stagger > * { animation: unl-rise 420ms var(--ease-out) both; }
+.stagger-fast > * { animation: unl-rise 260ms var(--ease-out) both; }
+.grow-up > * > * > * { transform-origin: 50% 100%; animation: unl-grow 620ms var(--ease-out) both; }
+.stagger > :nth-child(2), .stagger-fast > :nth-child(2), .grow-up > :nth-child(2) > * > * { animation-delay: 45ms; }
+.stagger > :nth-child(3), .stagger-fast > :nth-child(3), .grow-up > :nth-child(3) > * > * { animation-delay: 90ms; }
+.stagger > :nth-child(4), .stagger-fast > :nth-child(4), .grow-up > :nth-child(4) > * > * { animation-delay: 135ms; }
+.stagger > :nth-child(5), .stagger-fast > :nth-child(5), .grow-up > :nth-child(5) > * > * { animation-delay: 180ms; }
+.stagger > :nth-child(6), .stagger-fast > :nth-child(6), .grow-up > :nth-child(6) > * > * { animation-delay: 225ms; }
+.stagger > :nth-child(7), .stagger-fast > :nth-child(7) { animation-delay: 270ms; }
+.stagger > :nth-child(8), .stagger-fast > :nth-child(8) { animation-delay: 315ms; }
+.stagger > :nth-child(n+9), .stagger-fast > :nth-child(n+9) { animation-delay: 360ms; }
+.stagger-fast > :nth-child(n+2) { animation-duration: 260ms; }
+
+/* ─── SCROLL-LINKED MOTION (browsers with scroll timelines; others stay still) ──
+   The page scroller is <main data-scroller>. As it scrolls:
+   - the top bar gains a shadow and a firmer background (content is passing under it)
+   - a .scroll-hero fades and drifts up as it leaves, handing focus to the content below */
+@supports (animation-timeline: scroll()) {
+  [data-shell] { timeline-scope: --page; }
+  [data-scroller] { scroll-timeline: --page y; }
+  @keyframes unl-bar-elevate {
+    to { box-shadow: 0 8px 20px -16px hsl(var(--foreground) / 0.45); background-color: hsl(var(--background) / 0.94); }
+  }
+  [data-topbar] { animation: unl-bar-elevate linear both; animation-timeline: --page; animation-range: 0 96px; }
+  @keyframes unl-hero-leave { to { opacity: 0.25; transform: translateY(-24px) scale(0.985); } }
+  .scroll-hero { animation: unl-hero-leave linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
+}
+
+/* ─── REDUCED MOTION: fewer and gentler, not none ────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .stagger > *, .stagger-fast > * { animation-name: unl-fade; animation-duration: 200ms; }
+  .grow-up > * > * > * { animation: none; }
+  .press:active:not(:disabled) { transform: none; }
+  .scroll-hero { animation: none; }
+}

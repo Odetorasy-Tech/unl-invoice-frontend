@@ -20,7 +20,7 @@ export function Section({ title, hint, children, className }: { title: string; h
   return (
     <section className={cn("rounded-[1.25rem] border border-card-border bg-card p-5 shadow-sm dark:shadow-none md:p-6", className)}>
       <div className="mb-4">
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="text-title font-semibold">{title}</h2>
         {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
       </div>
       {children}
@@ -149,7 +149,7 @@ export function PaymentSection({ activeBanks, allBanks, total, defaultBankFor }:
       <div role="radiogroup" aria-label="Payment" className="inline-flex rounded-full bg-muted p-1">
         {(["single", "split"] as const).map((m) => (
           <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => form.setValue("paymentMode", m, { shouldDirty: true })}
-            className={cn("h-9 rounded-full px-4 text-[13px] font-medium", mode === m ? "bg-brand font-semibold text-brand-foreground" : "text-muted-foreground hover:text-foreground")}>
+            className={cn("press h-9 rounded-full px-4 text-label font-medium", mode === m ? "bg-brand font-semibold text-brand-foreground" : "text-muted-foreground hover:text-foreground")}>
             {m === "single" ? "One account" : "Split across accounts"}
           </button>
         ))}

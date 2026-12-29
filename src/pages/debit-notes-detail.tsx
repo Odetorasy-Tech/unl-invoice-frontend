@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RejectDialog, isOpenRejection } from "@/components/reject-dialog";
 import { Link, useLocation, useParams } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import { format, isValid, parse } from "date-fns";
@@ -12,6 +13,7 @@ import {
   Printer,
   RotateCcw,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import {
   getGetDebitNoteQueryKey,
@@ -100,6 +102,7 @@ export default function DebitNoteDetail() {
   const [isUploading, setIsUploading] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [confirmNoteDelete, setConfirmNoteDelete] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
   const [docToDelete, setDocToDelete] = useState<SupportingDoc | null>(null);
 
   const docsKey = getListDebitNoteDocumentsQueryKey(id);
@@ -286,7 +289,7 @@ export default function DebitNoteDetail() {
         backHref="/debit-notes"
         backLabel="Back to debit notes"
         title={debitNote.debitNoteNumber}
-        badges={debitNote.paid ? <ToneBadge tone="green">Paid</ToneBadge> : <ToneBadge tone="amber">Unpaid</ToneBadge>}
+        badges={<>{debitNote.paid ? <ToneBadge tone="green">Paid</ToneBadge> : <ToneBadge tone="amber">Unpaid</ToneBadge>}{isOpenRejection((debitNote as any).rejectedDate, (debitNote as any).resubmittedDate) && <ToneBadge tone="red">Rejected</ToneBadge>}</>}
         subtitle={<>{debitNote.clientCode ? `${debitNote.clientCode} – ` : ""}{debitNote.clientName || "No client"}</>}
         actions={
           <>
@@ -301,11 +304,19 @@ export default function DebitNoteDetail() {
               {dl.isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               {dl.isRunning ? "Preparing…" : documents.length ? `Download package (${documents.length + 1})` : "Download"}
             </Button>
+            <Button variant="outline" className="gap-2" onClick={() => setRejectOpen(true)}>
+              <XCircle className="h-4 w-4" /> {isOpenRejection((debitNote as any).rejectedDate, (debitNote as any).resubmittedDate) ? "Resubmit" : "Reject"}
+            </Button>
             <Button variant="outline" onClick={() => setConfirmNoteDelete(true)} className={deleteBtnClass}>
               <Trash2 className="h-4 w-4" /> Delete
             </Button>
           </>
         }
+      />
+      <RejectDialog
+        target={{ kind: "DEBIT_NOTE", id: Number(id), number: debitNote.debitNoteNumber, rejectedDate: (debitNote as any).rejectedDate, resubmittedDate: (debitNote as any).resubmittedDate }}
+        open={rejectOpen}
+        onOpenChange={setRejectOpen}
       />
 
       <PrevNext prevHref={prev ? `/debit-notes/${prev.id}` : null} nextHref={next ? `/debit-notes/${next.id}` : null} />

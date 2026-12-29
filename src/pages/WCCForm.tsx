@@ -558,7 +558,7 @@ const user = data?.user ?? null;
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Create <span className="font-accent text-primary">WCC</span></h1>
+          <h1 className="text-heading font-semibold">Create <span className="font-accent text-primary">WCC</span></h1>
           <p className="text-sm text-muted-foreground">Complete the WCC in four simple steps.</p>
         </div>
       </div>

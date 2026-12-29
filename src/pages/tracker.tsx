@@ -184,7 +184,7 @@ export default function TrackerPage() {
       <ReportsPanel />
       <div className="flex flex-wrap items-start justify-between gap-3 border-t pt-6">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Offline <span className="font-accent text-primary">trackers</span></h1>
+          <h1 className="text-heading font-semibold">Offline <span className="font-accent text-primary">trackers</span></h1>
           <p className="text-sm text-muted-foreground">
             {!clientIds.length
               ? "Pick who the tracker is for, then upload it."

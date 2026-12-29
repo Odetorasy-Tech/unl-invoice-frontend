@@ -1,4 +1,5 @@
 import { DocumentFlowCard } from "@/components/document-flow";
+import { RejectDialog, isOpenRejection } from "@/components/reject-dialog";
 import { DocSizeBadge } from "@/components/doc-size-badge";
 import { apiUrl } from "@/api-client";
 import { attachDocuments, toDocInput, uploadFilesConcurrently } from "@/lib/upload-documents";
@@ -200,6 +201,7 @@ export default function InvoiceDetail() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [rejectOpen, setRejectOpen] = useState(false);
   const id = Number(params.id);
 
   // 1. Fetch Current Invoice
@@ -443,6 +445,7 @@ export default function InvoiceDetail() {
               <ToneBadge tone="gray">Not posted</ToneBadge>
             )}
             {!isProforma && (invoice.paid ? <ToneBadge tone="green">Paid</ToneBadge> : <ToneBadge tone="amber">Unpaid</ToneBadge>)}
+            {!isProforma && isOpenRejection((invoice as any).rejectedDate, (invoice as any).resubmittedDate) && <ToneBadge tone="red">Rejected</ToneBadge>}
             {invoice.isSplit && <ToneBadge tone="gray">Split {invoice.splitPercent}% · {invoice.splitCurrency}</ToneBadge>}
             {(invoice as any).source === "TRACKER" && <ToneBadge tone="violet">From tracker</ToneBadge>}
           </>
@@ -466,11 +469,21 @@ export default function InvoiceDetail() {
               {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
               {isDownloading ? "Preparing…" : documents.length ? `Download package (${documents.length + 1})` : "Download"}
             </Button>
+            {!isProforma && (
+              <Button variant="outline" className="gap-2" onClick={() => setRejectOpen(true)}>
+              <XCircle className="h-4 w-4" /> {isOpenRejection((invoice as any).rejectedDate, (invoice as any).resubmittedDate) ? "Resubmit" : "Reject"}
+            </Button>
+            )}
             <Button variant="outline" className={deleteBtnClass} onClick={() => setConfirmInvoiceDelete(true)}>
               <Trash2 className="h-4 w-4" /> Delete
             </Button>
           </>
         }
+      />
+      <RejectDialog
+        target={{ kind: "INVOICE", id: Number(id), number: invoice.invoiceNumber, rejectedDate: (invoice as any).rejectedDate, resubmittedDate: (invoice as any).resubmittedDate }}
+        open={rejectOpen}
+        onOpenChange={setRejectOpen}
       />
       <SendEmailDialog
         target={{ kind: "invoice", id: Number(id) }}

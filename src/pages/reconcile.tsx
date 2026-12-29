@@ -130,7 +130,7 @@ export default function ReconcilePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Reconcile <span className="font-accent text-primary">SEs</span></h1>
+        <h1 className="text-heading font-semibold">Reconcile <span className="font-accent text-primary">SEs</span></h1>
         <p className="text-sm text-muted-foreground">
           SEs count against the WCC or PFI they were issued against once they are invoiced. Excess can be used on another
           document of the same kind: WCC excess on WCCs, PFI excess on PFIs.

@@ -480,7 +480,7 @@ function LocationInvoiceForm() {
       <div className="mx-auto max-w-5xl space-y-5 pb-24">
         <header className="flex items-center gap-3">
           <Button aria-label="Back to the entry" variant="outline" size="icon" onClick={() => setStep(1)} disabled={busy}><ArrowLeft className="h-4 w-4" /></Button>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Check the <span className="font-accent text-primary">invoices</span></h1>
+          <h1 className="text-heading font-semibold">Check the <span className="font-accent text-primary">invoices</span></h1>
         </header>
         <p className="text-sm text-muted-foreground">
           {rows.length} invoice{rows.length === 1 ? "" : "s"} for {loc?.name} · {period}.{" "}
@@ -534,14 +534,14 @@ function LocationInvoiceForm() {
     <div className="mx-auto max-w-5xl space-y-5 pb-24">
       <header className="flex items-center gap-3">
         <Button aria-label="Back" variant="outline" size="icon" onClick={() => setLocation(backTo)} disabled={busy}><ArrowLeft className="h-4 w-4" /></Button>
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+        <h1 className="text-heading font-semibold">
           {mode === "edit" ? "Edit" : "New"} <span className="font-accent text-primary">location invoice</span>
           {mode === "edit" && <span className="ml-2 text-base font-normal text-muted-foreground">{saved?.invoiceNumber}</span>}
         </h1>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-5">
+      <div className="grid-12 gap-5">
+        <div className="space-y-5 lg:col-span-8">
           <Section title="Where and when" hint={mode === "edit" ? "Client, location and type can't change after saving. Delete and recreate the invoice if one is wrong." : undefined}>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/30 p-3 sm:col-span-2">
@@ -669,7 +669,7 @@ function LocationInvoiceForm() {
           )}
         </div>
 
-        <aside className="space-y-5 lg:sticky lg:top-4 lg:self-start">
+        <aside className="space-y-5 lg:sticky lg:top-4 lg:col-span-4 lg:self-start">
           {mode === "edit" && payable && (
             <Section title="Payable amount" hint="Changed hours or quantities show here after you recalculate.">
               <p className="text-3xl font-semibold tabular-nums text-primary">{money(payable.currency, payable.splitAmount)}</p>

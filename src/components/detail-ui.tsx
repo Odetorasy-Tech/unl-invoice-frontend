@@ -66,7 +66,7 @@ export function DetailHeader({
         </Button>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="break-all text-xl font-bold tracking-tight sm:text-2xl">{title}</h1>
+            <h1 className="tabular break-all text-title font-semibold sm:text-heading">{title}</h1>
             {badges}
           </div>
           {subtitle && <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>}
@@ -217,9 +217,9 @@ export function TotalsRows({ rows }: { rows: { label: ReactNode; value: ReactNod
 /** Two-column page body: main (2/3) and a sticky side (1/3). */
 export function DetailBody({ main, side }: { main: ReactNode; side: ReactNode }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <div className="min-w-0 space-y-6 lg:col-span-2">{main}</div>
-      <div className="min-w-0 space-y-6">{side}</div>
+    <div className="grid-12 gap-6">
+      <div className="space-y-6 lg:col-span-8">{main}</div>
+      <div className="space-y-6 lg:col-span-4">{side}</div>
     </div>
   );
 }

@@ -55,7 +55,7 @@ export default function DebitNoteCreate() {
           <Link href="/debit-notes">
             <Button aria-label="Back" variant="ghost" size="icon"><ArrowLeft className="h-4 w-4" /></Button>
           </Link>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">New debit <span className="font-accent text-primary">note</span></h1>
+          <h1 className="text-heading font-semibold">New debit <span className="font-accent text-primary">note</span></h1>
         </div>
         <Button onClick={handleSave} disabled={createDebitNote.isPending} className="gap-2">
           {createDebitNote.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}

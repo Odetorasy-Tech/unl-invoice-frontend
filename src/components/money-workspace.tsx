@@ -28,7 +28,7 @@ export function MoneyWorkspace({ children }: { children: ReactNode }) {
                   href={t.href}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "flex h-9 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium transition-colors",
+                    "press flex h-9 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-label font-medium",
                     on ? "bg-brand font-semibold text-brand-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >

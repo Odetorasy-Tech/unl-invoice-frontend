@@ -642,7 +642,7 @@ function InvoiceForm() {
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+          <h1 className="text-heading font-semibold">
             {titleWord} <span className="font-accent text-primary">{noun}</span>
             {mode !== "new" && src?.invoiceNumber && <span className="ml-2 text-base font-normal text-muted-foreground">from {src.invoiceNumber}</span>}
           </h1>
@@ -667,8 +667,8 @@ function InvoiceForm() {
       )}
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit as never)} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-5">
+        <form onSubmit={form.handleSubmit(onSubmit as never)} className="grid-12 gap-5">
+          <div className="space-y-5 lg:col-span-8">
             <Section title="Who and when">
               <div className="grid gap-4 sm:grid-cols-2">
                 {mode === "new" && (
@@ -912,7 +912,7 @@ function InvoiceForm() {
             </Section>
           </div>
 
-          <aside className="space-y-5 lg:sticky lg:top-4 lg:self-start">
+          <aside className="space-y-5 lg:sticky lg:top-4 lg:col-span-4 lg:self-start">
             <Section title="Charges and total">
               <div className="space-y-4">
                 <FormField control={form.control} name="markupPercent" render={({ field }) => (

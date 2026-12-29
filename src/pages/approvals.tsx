@@ -81,7 +81,7 @@ function ApprovalList() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl flex items-center gap-2"><ShieldCheck className="h-6 w-6 text-primary" />Approvals</h1>
+        <h1 className="text-heading font-semibold flex items-center gap-2"><ShieldCheck className="h-6 w-6 text-primary" />Approvals</h1>
         <p className="text-sm text-muted-foreground">
           Invoice packages your supervisor is checking. When they approve (reply, call or in person), send them to the clients from here.
         </p>

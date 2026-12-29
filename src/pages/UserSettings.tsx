@@ -537,7 +537,7 @@ export default function UserSettingsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 pb-20 md:p-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
+        <h1 className="text-heading font-semibold">
           Account Settings
         </h1>
 

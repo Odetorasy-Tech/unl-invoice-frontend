@@ -227,7 +227,7 @@ function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center rounded-xl text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex items-center rounded-xl text-sm font-medium press focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         collapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3 px-3 py-2.5",
         active
           ? "bg-sidebar-accent text-sidebar-accent-foreground"
@@ -352,7 +352,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         href={item.href}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium transition-colors",
+          "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium press",
           active ? "text-primary" : "text-muted-foreground",
         )}
       >
@@ -426,8 +426,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Main column: inset rounded panel on lg+, edge to edge below */}
       <div className="flex min-w-0 flex-1 flex-col lg:p-3 xl:p-4 xl:pl-0">
-        <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background lg:rounded-2xl lg:border lg:shadow-sm">
-          <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b bg-background/80 px-4 backdrop-blur md:px-6">
+        <div data-shell className="flex h-full min-h-0 flex-col overflow-hidden bg-background lg:rounded-2xl lg:border lg:shadow-sm">
+          <header data-topbar className="relative z-10 flex h-16 shrink-0 items-center justify-between gap-3 border-b bg-background/80 px-4 backdrop-blur md:px-6">
             <div className="flex min-w-0 items-center gap-2">
               <Button
                 variant="ghost"
@@ -488,7 +488,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </header>
 
           {/* relative: absolutely positioned descendants (Radix hidden selects, sr-only) must be clipped by this scroller, not spill into the window scroll */}
-          <main className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+          <main data-scroller className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
             <div className="mx-auto w-full max-w-[1440px] p-4 pb-28 md:p-6 md:pb-8 2xl:p-8">{children}</div>
           </main>
         </div>

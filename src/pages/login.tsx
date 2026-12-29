@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import {
   Loader2,
-  FileText,
   ShieldCheck,
   ShieldAlert,
   Copy,
@@ -10,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { HexField } from "@/components/hex-field";
 import {
   Card,
   CardContent,
@@ -256,7 +256,7 @@ export default function LoginPage() {
 
   if (backupCodes) {
     return (
-      <div className="flex min-h-[100dvh] w-full items-center justify-center bg-muted/30 p-4">
+      <AuthFrame>
         <Card className="w-full max-w-md border-primary">
           <CardHeader className="text-center space-y-3">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
@@ -320,7 +320,7 @@ export default function LoginPage() {
             </Button>
           </CardContent>
         </Card>
-      </div>
+      </AuthFrame>
     );
   }
 
@@ -332,7 +332,7 @@ export default function LoginPage() {
     const isSetup = mfaMode === "setup";
 
     return (
-      <div className="flex min-h-[100dvh] w-full items-center justify-center bg-muted/30 p-4">
+      <AuthFrame>
         <Card className="w-full max-w-md">
           <CardHeader className="space-y-3 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary shadow-sm">
@@ -476,7 +476,7 @@ export default function LoginPage() {
             </form>
           </CardContent>
         </Card>
-      </div>
+      </AuthFrame>
     );
   }
 
@@ -485,15 +485,13 @@ export default function LoginPage() {
   /* ---------------------------------------------------------------------- */
 
   return (
-    <div className="flex min-h-[100dvh] w-full items-center justify-center bg-muted/30 p-4">
+    <AuthFrame>
       <Card className="w-full max-w-sm">
         <CardHeader className="space-y-3 text-center">
-          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-primary shadow-sm">
-            <FileText className="h-5 w-5 text-primary-foreground" />
-          </div>
+          <img src="/unl-logo.png" alt="Uniterm Nigeria Limited" className="mx-auto h-12 w-auto lg:hidden" />
 
-          <CardTitle className="text-xl">
-            Sign in to Uniterm
+          <CardTitle className="text-heading font-semibold">
+            Sign in to <span className="font-accent text-primary">Uniterm</span>
           </CardTitle>
 
           <CardDescription>
@@ -562,6 +560,31 @@ export default function LoginPage() {
           </form>
         </CardContent>
       </Card>
+    </AuthFrame>
+  );
+}
+
+/** The frame every sign-in step sits in: brand panel with the hexagon field (wide screens), form on the right. */
+function AuthFrame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="grid-12 min-h-[100dvh] w-full gap-0 bg-background">
+      <aside className="relative isolate hidden overflow-hidden border-r border-card-border bg-card lg:col-span-7 lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_70%_35%,hsl(var(--brand)/0.2),transparent_65%)]">
+          <HexField scale={7} />
+        </div>
+        <img src="/unl-logo.png" alt="Uniterm Nigeria Limited" className="h-14 w-auto self-start" />
+        <div className="stagger max-w-[30rem]">
+          <p className="text-display font-semibold">
+            Invoices, SAP and payments, <span className="font-accent text-primary">in one place</span>
+          </p>
+          <p className="mt-4 text-lead text-muted-foreground">
+            Raise the invoice, post it, send it and see it paid, with every document attached.
+          </p>
+        </div>
+      </aside>
+      <main className="flex items-center justify-center p-4 lg:col-span-5 lg:p-10">
+        <div className="stagger flex w-full justify-center">{children}</div>
+      </main>
     </div>
   );
 }

@@ -222,7 +222,7 @@ export default function ReceivePaymentPage() {
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6 pb-20">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Receive <span className="font-accent text-primary">payment</span></h1>
+        <h1 className="text-heading font-semibold">Receive <span className="font-accent text-primary">payment</span></h1>
         <p className="text-sm text-muted-foreground">
           Enter the money, tick the invoices it paid, check the deductions, knock off. No payment advice yet? Log it and
           ask the client for it.

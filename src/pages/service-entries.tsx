@@ -243,7 +243,7 @@ export default function ServiceEntriesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Service <span className="font-accent text-primary">entries</span></h1>
+          <h1 className="text-heading font-semibold">Service <span className="font-accent text-primary">entries</span></h1>
           <p className="text-sm text-muted-foreground">Each SE comes from a WCC and is billed by one or more invoices.</p>
         </div>
         <div className="flex gap-2">

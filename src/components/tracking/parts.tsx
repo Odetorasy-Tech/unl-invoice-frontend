@@ -726,3 +726,52 @@ export function FormField({
     </div>
   );
 }
+
+/** Phones: the same document as TrackingRow, as a card (the table needs 1,050px). */
+export function TrackingCard({
+  document,
+  selected,
+  onSelect,
+  onOpen,
+}: {
+  document: TrackingDocument;
+  selected: boolean;
+  onSelect: () => void;
+  onOpen: () => void;
+}) {
+  const status = document.paid
+    ? "Paid"
+    : document.rejectedDate
+      ? "Rejected"
+      : document.posted
+        ? "Awaiting Payment"
+        : document.sentDate
+          ? "Awaiting SAP"
+          : "Created";
+  return (
+    <li className="flex items-stretch">
+      <label className="flex items-center pl-4 pr-1">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onSelect}
+          aria-label={`Select ${document.number}`}
+          className="h-5 w-5 rounded border-border bg-background"
+        />
+      </label>
+      <button type="button" onClick={onOpen} className="press flex min-w-0 flex-1 flex-col gap-1.5 p-4 text-left active:bg-muted/60">
+        <span className="flex items-start justify-between gap-3">
+          <span className="truncate font-medium">{document.number}</span>
+          <span className="tabular shrink-0 font-semibold">{formatMoney(document.total, document.currency || "NGN")}</span>
+        </span>
+        <span className="flex items-center justify-between gap-3 text-label">
+          <span className="min-w-0 truncate text-muted-foreground">{document.clientCode || document.clientName}</span>
+          <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-caption font-medium", getStatusClasses(status))}>{status}</span>
+        </span>
+        <span className="text-caption text-muted-foreground">
+          Sent {formatDate(document.sentDate)}{document.dueDate ? ` · due ${formatDate(document.dueDate)}` : ""}
+        </span>
+      </button>
+    </li>
+  );
+}

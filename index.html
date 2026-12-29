@@ -5,7 +5,7 @@
 
   <meta
     name="viewport"
-    content="width=device-width, initial-scale=1.0"
+    content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
   />
 
   <title>Uniterm Invoice App</title>
@@ -17,13 +17,20 @@
 
   <meta name="robots" content="index, follow" />
   <meta name="application-name" content="Uniterm Invoice App" />
+  <!-- status bar colour = the top of the page; theme-provider.tsx updates it when the user switches theme -->
   <meta name="theme-color" content="#0E0B08" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <script>
     (function () {
       try {
         var t = localStorage.getItem("unl-theme");
         if (t !== "light") t = "dark"; // dark unless the user picked light
         if (t === "dark") document.documentElement.classList.add("dark");
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#0E0B08" : "#FAF7F2");
       } catch (e) {}
     })();
   </script>

@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { type Payment, type PaymentForm, type TrackingDocument, type TrackingTab, emptyPaymentForm, safeNumber, updateTrackingFn } from "@/components/tracking/model";
 import { BulkActionModal } from "@/components/tracking/BulkActionModal";
 import { TrackingModal } from "@/components/tracking/TrackingModal";
-import { StatCard, TabButton, TrackingRow } from "@/components/tracking/parts";
+import { StatCard, TabButton, TrackingCard, TrackingRow } from "@/components/tracking/parts";
 
 /* ============================================================
    PAGE DATA (GET /api/documents with full=1)
@@ -460,7 +460,22 @@ export default function Tracking() {
       ====================================================== */}
 
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-        <div className="overflow-x-auto">
+        {/* phones: cards; tap the box to select, the card to open */}
+        <ul className="stagger-fast divide-y divide-border md:hidden" aria-label="Documents">
+          {filteredDocuments.map((document) => (
+            <TrackingCard
+              key={documentKey(document)}
+              document={document}
+              selected={selectedIds.includes(documentKey(document))}
+              onSelect={() => toggleSelection(document)}
+              onOpen={() => setSelectedDocument(document)}
+            />
+          ))}
+          {filteredDocuments.length === 0 && !listQuery.isLoading && (
+            <li className="p-10 text-center text-sm text-muted-foreground">No documents found. Try changing your search or tab.</li>
+          )}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1050px] text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground">

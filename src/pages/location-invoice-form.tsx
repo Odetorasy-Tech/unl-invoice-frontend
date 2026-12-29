@@ -614,7 +614,7 @@ function LocationInvoiceForm() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="li-terms">Payment terms (days)</Label>
-                <Input id="li-terms" type="number" min={0} value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(e.target.value)} placeholder={termsDefault != null ? String(termsDefault) : ""} />
+                <Input id="li-terms" type="number" inputMode="numeric" min={0} value={paymentTermsDays} onChange={(e) => setPaymentTermsDays(e.target.value)} placeholder={termsDefault != null ? String(termsDefault) : ""} />
                 <p className="text-xs text-muted-foreground">Empty = client default{termsDefault != null ? ` (${termsDefault} days)` : ""}.</p>
               </div>
               <div className="sm:col-span-2"><PreparedBySelect value={preparedBy} onChange={setPreparedBy} /></div>
@@ -643,15 +643,15 @@ function LocationInvoiceForm() {
                             <tr key={r.id}>
                               <td className="p-3 font-medium">{r.name}</td>
                               <td className="p-3 text-muted-foreground">{loc.companySharePercent}%</td>
-                              <td className="p-2"><Input type="number" step="0.01" placeholder="0" aria-label={`${r.name} hours worked`} className="text-right tabular-nums" value={e.hoursWorked} disabled={!!e.billableDays} onChange={(ev) => set({ hoursWorked: ev.target.value, billableDays: "" })} /></td>
-                              <td className="p-2"><Input type="number" step="0.01" placeholder="0" aria-label={`${r.name} billable days`} className="text-right tabular-nums" value={e.billableDays} disabled={!!e.hoursWorked} onChange={(ev) => set({ hoursWorked: "", billableDays: ev.target.value })} /></td>
+                              <td className="p-2"><Input type="number" inputMode="decimal" step="0.01" placeholder="0" aria-label={`${r.name} hours worked`} className="text-right tabular-nums" value={e.hoursWorked} disabled={!!e.billableDays} onChange={(ev) => set({ hoursWorked: ev.target.value, billableDays: "" })} /></td>
+                              <td className="p-2"><Input type="number" inputMode="decimal" step="0.01" placeholder="0" aria-label={`${r.name} billable days`} className="text-right tabular-nums" value={e.billableDays} disabled={!!e.hoursWorked} onChange={(ev) => set({ hoursWorked: "", billableDays: ev.target.value })} /></td>
                             </tr>
                           );
                         })
                       : cateringPrices.map((c) => (
                           <tr key={c.category}>
                             <td className="p-3 font-medium">{CATERING_LABELS[c.category] || c.category}</td>
-                            <td className="p-2"><Input type="number" placeholder="0" aria-label={`${CATERING_LABELS[c.category] || c.category} quantity`} className="text-right tabular-nums" value={qtyByCategory[c.category] || ""} onChange={(ev) => setQtyByCategory((q) => ({ ...q, [c.category]: ev.target.value }))} /></td>
+                            <td className="p-2"><Input type="number" inputMode="numeric" placeholder="0" aria-label={`${CATERING_LABELS[c.category] || c.category} quantity`} className="text-right tabular-nums" value={qtyByCategory[c.category] || ""} onChange={(ev) => setQtyByCategory((q) => ({ ...q, [c.category]: ev.target.value }))} /></td>
                           </tr>
                         ))}
                   </tbody>

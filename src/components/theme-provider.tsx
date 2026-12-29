@@ -32,6 +32,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove("dark");
     }
+    // phone status bar / browser bar follows the page top (index.css --background)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0E0B08" : "#FAF7F2");
     try {
       localStorage.setItem("unl-theme", theme);
     } catch {

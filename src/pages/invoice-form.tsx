@@ -873,7 +873,7 @@ function InvoiceForm() {
                   <FormItem>
                     <FormLabel>Payment terms (days)</FormLabel>
                     <FormControl>
-                      <Input type="number" min={0} placeholder={clientTermsDefault != null ? String(clientTermsDefault) : ""} {...field} value={field.value ?? ""} />
+                      <Input type="number" inputMode="numeric" min={0} placeholder={clientTermsDefault != null ? String(clientTermsDefault) : ""} {...field} value={field.value ?? ""} />
                     </FormControl>
                     <p className="text-xs text-muted-foreground">
                       {clientTermsDefault != null ? `Empty = client default (${clientTermsDefault} days). ` : "Empty = client default. "}Due date = sent date (or invoice date) + these days.

@@ -134,7 +134,8 @@ export function HexField({ className, scale = 9, strength = 1 }: { className?: s
     gl.uniform1f(uScale, scale);
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // phones: one pixel per CSS pixel is plenty for a soft background and saves battery
+      const dpr = Math.min(window.devicePixelRatio || 1, window.matchMedia("(pointer: coarse)").matches ? 1 : 1.5);
       const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {

@@ -38,6 +38,10 @@ export function SearchBox({
         onKeyDown={(e) => { if (e.key === "Escape" && value) { e.preventDefault(); onChange(""); } }}
         placeholder={isMobile && shortPlaceholder ? shortPlaceholder : placeholder}
         aria-label={placeholder}
+        type="search"
+        enterKeyHint="search"
+        autoCapitalize="none"
+        autoCorrect="off"
         className="h-10 rounded-xl pl-9 pr-16"
       />
       {value ? (

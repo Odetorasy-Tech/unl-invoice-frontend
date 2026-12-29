@@ -63,7 +63,7 @@ export function LineItems() {
                   <span className="mb-1 block text-[11px] text-muted-foreground md:hidden">{k === "qty" ? "Qty" : "Rate"}</span>
                   <FormField control={form.control} name={`lineItems.${index}.${k}`} render={({ field }) => (
                     <FormItem className="space-y-0">
-                      <FormControl><Input type="number" step="0.01" {...field} aria-label={`Line ${index + 1} ${k === "qty" ? "quantity" : "rate"}`} className="bg-transparent text-right tabular-nums md:border-0" /></FormControl>
+                      <FormControl><Input type="number" inputMode="decimal" step="0.01" {...field} aria-label={`Line ${index + 1} ${k === "qty" ? "quantity" : "rate"}`} className="bg-transparent text-right tabular-nums md:border-0" /></FormControl>
                     </FormItem>
                   )} />
                 </td>
@@ -185,7 +185,7 @@ export function PaymentSection({ activeBanks, allBanks, total, defaultBankFor }:
               <div key={row.id} className="space-y-2 rounded-xl border border-border p-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-[90px_100px_1fr]">
                   <FormField control={form.control} name={`splits.${index}.percent`} render={({ field: f }) => (
-                    <FormItem><FormLabel className="text-xs">Percent</FormLabel><FormControl><Input type="number" step="0.01" {...f} /></FormControl></FormItem>
+                    <FormItem><FormLabel className="text-xs">Percent</FormLabel><FormControl><Input type="number" inputMode="decimal" step="0.01" {...f} /></FormControl></FormItem>
                   )} />
                   <FormField control={form.control} name={`splits.${index}.payableIn`} render={({ field: f }) => (
                     <FormItem>

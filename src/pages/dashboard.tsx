@@ -162,7 +162,7 @@ export default function Dashboard() {
         <div aria-hidden className="absolute inset-y-0 right-0 -z-10 w-full bg-[radial-gradient(ellipse_at_85%_30%,hsl(var(--brand)/0.18),transparent_60%)] md:w-2/3">
           <HexField />
         </div>
-        <div className="flex flex-wrap items-end justify-between gap-6 p-6 md:p-8">
+        <div className="flex flex-wrap items-end justify-between gap-6 p-5 sm:p-6 md:p-8">
           <div className="max-w-[34rem]">
             <p className="text-label text-muted-foreground">
               {format(today, "EEEE, d MMMM yyyy")}{user?.firstName ? ` · Welcome back, ${user.firstName}` : ""}
@@ -172,7 +172,7 @@ export default function Dashboard() {
             </h1>
           </div>
           <div className="flex flex-wrap gap-2.5">
-            <Link href="/invoices" className="press flex h-11 min-w-[220px] items-center gap-2 rounded-full border border-card-border bg-background/70 px-4 text-body text-muted-foreground backdrop-blur hover:text-foreground">
+            <Link href="/invoices" className="press flex h-11 w-full items-center sm:w-auto sm:min-w-[220px] gap-2 rounded-full border border-card-border bg-background/70 px-4 text-body text-muted-foreground backdrop-blur hover:text-foreground">
               <Search className="h-4 w-4" /> Search invoices, WCCs, SEs
             </Link>
             <Link href="/receive-payment" className="press flex h-11 items-center gap-2 rounded-full border border-accent-2/40 bg-background/70 px-5 text-body font-medium text-accent-2 backdrop-blur hover:bg-accent-2-soft">
@@ -249,7 +249,27 @@ export default function Dashboard() {
             All invoices <ArrowRight className="nudge h-4 w-4" />
           </Link>
         </div>
-        <div className="overflow-x-auto">
+        {/* phones: one line per document */}
+        <ul className="stagger-fast divide-y divide-border md:hidden">
+          {(data?.recent ?? []).map((r) => (
+            <li key={`${r.kind}-${r.id}`}>
+              <Link href={r.kind === "INVOICE" ? `/invoices/${r.id}` : `/location-invoices/${r.id}`} className="press flex flex-col gap-1 py-3 active:bg-muted/60">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="truncate font-medium">{r.number}</span>
+                  <span className="tabular shrink-0 font-semibold">{money(r.currency, r.total)}</span>
+                </span>
+                <span className="flex items-center justify-between gap-3 text-label">
+                  <span className="min-w-0 truncate text-muted-foreground">{r.client}{r.ref ? ` · ${r.ref}` : ""}</span>
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-caption font-medium", STAGE_STYLE[r.stage].className)}>{STAGE_STYLE[r.stage].label}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+          {!isLoading && data && data.recent.length === 0 && (
+            <li className="py-8 text-center text-muted-foreground">No invoices yet. Create the first one with New invoice.</li>
+          )}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[640px] text-body">
             <thead>
               <tr className="text-left text-caption uppercase tracking-wider text-muted-foreground">

@@ -15,7 +15,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { BulkInvoiceDialog } from "@/components/bulk-invoice-dialog";
 import { ConfirmDelete } from "@/components/list/ConfirmDelete";
-import { RejectDialog, type RejectTarget, rejectActionLabel } from "@/components/reject-dialog";
+import { RejectDialog, type RejectKind, type RejectTarget, rejectActionLabel } from "@/components/reject-dialog";
 import { ActiveFilters, EmptyState, Highlight, ListPagination, SearchBox, SortHeader, type FilterChip } from "@/components/list/ListParts";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -244,7 +244,64 @@ export default function Invoices() {
       )}
 
       <section aria-label="Documents" aria-busy={isFetching} className="overflow-hidden rounded-[1.25rem] border border-card-border bg-card">
-        <div className="overflow-x-auto">
+        {/* phones: one card per document (the table needs 860px) */}
+        <ul key={`m-${query}`} className="stagger-fast divide-y divide-border md:hidden" aria-label="Documents">
+          {isLoading &&
+            Array.from({ length: 5 }).map((_, i) => (
+              <li key={i} className="p-4"><Skeleton className="h-16 rounded-xl" /></li>
+            ))}
+          {data?.rows.map((r) => {
+            const overdue = !r.paid && r.dueDate && r.dueDate < new Date().toISOString().slice(0, 10);
+            return (
+              <li key={`${r.kind}-${r.id}`} className="flex items-stretch">
+                <Link href={r.href} className="press flex min-w-0 flex-1 flex-col gap-1.5 p-4 active:bg-muted/60">
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <KindIcon kind={r.kind} />
+                      <span className="truncate font-medium"><Highlight text={r.number} terms={terms} /></span>
+                    </span>
+                    <span className="tabular shrink-0 font-semibold">{money(r.currency, r.total)}</span>
+                  </span>
+                  <span className="flex items-center justify-between gap-3 text-label">
+                    <span className="min-w-0 truncate text-muted-foreground">
+                      <Highlight text={r.clientCode || r.clientName || "–"} terms={terms} />
+                      {r.sub ? ` · ${r.sub}` : ""}
+                    </span>
+                    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-caption font-medium", STAGE_STYLE[r.stage]?.className)}>
+                      {r.kind === "PROFORMA" ? "Pro forma" : STAGE_STYLE[r.stage]?.label}
+                    </span>
+                  </span>
+                  <span className={cn("text-caption", overdue ? "font-medium text-red-600 dark:text-red-400" : "text-muted-foreground")}>
+                    {formatDay(r.date)}{r.dueDate ? ` · due ${formatDay(r.dueDate)}${overdue ? " · overdue" : ""}` : ""}
+                  </span>
+                </Link>
+                <div className="flex items-center pr-2">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Actions for ${r.number}`}><MoreHorizontal className="h-5 w-5" /></Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setLocation(r.href)}>Open</DropdownMenuItem>
+                      {(r.kind === "INVOICE" || r.kind === "PROFORMA") && (
+                        <DropdownMenuItem onSelect={() => setLocation(`/invoices/${r.id}/copy`)}><CopyIcon className="mr-2 h-4 w-4" />Copy</DropdownMenuItem>
+                      )}
+                      {r.kind !== "PROFORMA" && (
+                        <DropdownMenuItem onSelect={() => setToReject({ kind: r.kind as RejectKind, id: r.id, number: r.number, rejectedDate: r.rejectedDate, resubmittedDate: r.resubmittedDate })}>
+                          <XCircle className="mr-2 h-4 w-4" />{rejectActionLabel(r)}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setToDelete(r)}>
+                        <Trash2 className="mr-2 h-4 w-4" />Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[860px] text-sm">
             <thead className="bg-muted/50">
               <tr className="text-left text-xs text-muted-foreground">
@@ -300,7 +357,7 @@ export default function Invoices() {
                           {r.kind !== "PROFORMA" && (
                             <DropdownMenuItem
                               onSelect={() =>
-                                setToReject({ kind: r.kind, id: r.id, number: r.number, rejectedDate: r.rejectedDate, resubmittedDate: r.resubmittedDate })
+                                setToReject({ kind: r.kind as RejectKind, id: r.id, number: r.number, rejectedDate: r.rejectedDate, resubmittedDate: r.resubmittedDate })
                               }
                             >
                               <XCircle className="mr-2 h-4 w-4" />

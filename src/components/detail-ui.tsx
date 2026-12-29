@@ -72,7 +72,7 @@ export function DetailHeader({
           {subtitle && <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>}
         </div>
       </div>
-      {actions && <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end">{actions}</div>}
+      {actions && <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end [&>*]:min-w-0 max-sm:[&>*]:h-auto max-sm:[&>*]:min-h-11 max-sm:[&>*]:whitespace-normal">{actions}</div>}
     </div>
   );
 }

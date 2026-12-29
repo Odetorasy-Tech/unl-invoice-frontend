@@ -404,15 +404,13 @@ html, body { max-width: 100%; overflow-x: hidden; }
     z-index: 999;
   }
 
-  .hover-elevate:hover:not(.no-default-hover-elevate)::after,
-  .active-elevate:active:not(.no-default-active-elevate)::after {
-    background-color: var(--elevate-1);
+  /* hover tints only where a real hover exists: a tap on a phone leaves :hover stuck */
+  @media (hover: hover) and (pointer: fine) {
+    .hover-elevate:hover:not(.no-default-hover-elevate)::after { background-color: var(--elevate-1); }
+    .hover-elevate-2:hover:not(.no-default-hover-elevate)::after { background-color: var(--elevate-2); }
   }
-
-  .hover-elevate-2:hover:not(.no-default-hover-elevate)::after,
-  .active-elevate-2:active:not(.no-default-active-elevate)::after {
-    background-color: var(--elevate-2);
-  }
+  .active-elevate:active:not(.no-default-active-elevate)::after { background-color: var(--elevate-1); }
+  .active-elevate-2:active:not(.no-default-active-elevate)::after { background-color: var(--elevate-2); }
 
   /* If there's a 1px border, adjust the inset so that it covers the parent's border */
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after,
@@ -520,4 +518,27 @@ tbody tr { transition: background-color 150ms ease; }
   .grow-up > * > * > * { animation: none; }
   .press:active:not(:disabled) { transform: none; }
   .scroll-hero { animation: none; }
+}
+
+/* ─── TOUCH / PHONES ─────────────────────────────────────────────────────────
+   Every control already has its own pressed state (.press, :active), so the browser's grey tap
+   flash goes; taps fire at once (no double-tap-zoom wait); holding a button doesn't select its
+   label. Body text stays selectable: people copy invoice numbers and amounts. */
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+button, a, [role="button"], [role="tab"], [role="menuitem"], label, summary, select { touch-action: manipulation; }
+button, [role="button"], [role="tab"], [role="menuitem"], [role="radio"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* wide tables scroll sideways inside their box on phones, with momentum, without dragging the page */
+.overflow-x-auto { overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+/* finger-sized targets on touch screens */
+@media (pointer: coarse) {
+  [role="tab"], [role="menuitem"] { min-height: 2.75rem; }
+  input[type="checkbox"], input[type="radio"] { min-width: 1.25rem; min-height: 1.25rem; }
 }

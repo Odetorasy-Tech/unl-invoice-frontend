@@ -363,7 +363,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex h-[100dvh] w-full bg-shell text-foreground">
+    <div className="flex h-[100dvh] w-full bg-shell pt-[env(safe-area-inset-top)] text-foreground lg:pt-0">
       <BulkInvoiceDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       {/* Desktop sidebar (xl and up) */}
       <aside
@@ -488,8 +488,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </header>
 
           {/* relative: absolutely positioned descendants (Radix hidden selects, sr-only) must be clipped by this scroller, not spill into the window scroll */}
-          <main data-scroller className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-            <div className="mx-auto w-full max-w-[1440px] p-4 pb-28 md:p-6 md:pb-8 2xl:p-8">{children}</div>
+          <main data-scroller className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain">
+            <div className="mx-auto w-full max-w-[1440px] p-4 pb-[calc(7rem+env(safe-area-inset-bottom))] md:p-6 md:pb-8 2xl:p-8">{children}</div>
           </main>
         </div>
 
@@ -505,7 +505,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   aria-label="Create"
-                  className="-mt-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-card transition-transform active:scale-95"
+                  className="press -mt-5 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 ring-4 ring-card"
                 >
                   <Plus className="h-7 w-7" />
                 </button>

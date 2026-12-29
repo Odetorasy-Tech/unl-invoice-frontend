@@ -52,14 +52,16 @@ const ADVICES = ["payment-advices"];
 /** The advice as a PDF (opens in a new tab, ready to print). */
 export const paymentAdvicePdfUrl = (id: number) => apiUrl(`/api/payment-advices/${id}/pdf`);
 
-export function usePaymentAdvices(clientId?: number, q?: string, source?: AdviceSource) {
+/** Cancelled advices are left out unless status is "cancelled" (or "all"). */
+export function usePaymentAdvices(clientId?: number, q?: string, source?: AdviceSource, status?: "cancelled" | "all") {
   return useQuery({
-    queryKey: [...ADVICES, clientId ?? null, q ?? "", source ?? ""],
+    queryKey: [...ADVICES, clientId ?? null, q ?? "", source ?? "", status ?? ""],
     queryFn: () => {
       const p = new URLSearchParams();
       if (clientId) p.set("clientId", String(clientId));
       if (q) p.set("q", q);
       if (source) p.set("source", source);
+      if (status) p.set("status", status);
       return customFetch<PaymentAdvice[]>(`/api/payment-advices?${p}`);
     },
   });

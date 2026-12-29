@@ -186,17 +186,22 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
   );
 }
 
-const SOURCE_TABS: { value: AdviceSource | "ALL"; label: string }[] = [
+type Tab = AdviceSource | "ALL" | "CANCELLED";
+const SOURCE_TABS: { value: Tab; label: string }[] = [
   { value: "ALL", label: "All" },
   { value: "LOGGED", label: "Client advices" },
   { value: "RECEIPT", label: "Knocked off" },
+  { value: "CANCELLED", label: "Cancelled" },
 ];
 const SOURCE_TONE = { LOGGED: "blue", RECEIPT: "green", DOCUMENT: "violet" } as const;
 
 export default function PaymentAdvicesPage() {
   const [q, setQ] = useState("");
-  const [source, setSource] = useState<AdviceSource | "ALL">("ALL");
-  const { data, isLoading } = usePaymentAdvices(undefined, q.trim() || undefined, source === "ALL" ? undefined : source);
+  const [source, setSource] = useState<Tab>("ALL");
+  const cancelledTab = source === "CANCELLED";
+  const { data, isLoading } = usePaymentAdvices(
+    undefined, q.trim() || undefined, source === "ALL" || cancelledTab ? undefined : source, cancelledTab ? "cancelled" : undefined,
+  );
   const cancel = useCancelPaymentAdvice();
   const { toast } = useToast();
   const [creating, setCreating] = useState(false);
@@ -221,12 +226,12 @@ export default function PaymentAdvicesPage() {
           <p className="text-sm text-muted-foreground">Every payment knocked off on Receive Payment has an advice with our own ID. Client advices can also be logged here before the money arrives.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <ExcelLink path={`/api/payment-advices?${new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(source !== "ALL" ? { source } : {}) })}`} />
+          <ExcelLink path={`/api/payment-advices?${new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(cancelledTab ? { status: "cancelled" } : source !== "ALL" ? { source } : {}) })}`} />
           <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> Log an advice</Button>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Tabs className="min-w-0 max-w-full" value={source} onValueChange={(v) => setSource(v as AdviceSource | "ALL")}>
+        <Tabs className="min-w-0 max-w-full" value={source} onValueChange={(v) => setSource(v as Tab)}>
           <TabsList>
             {SOURCE_TABS.map((t) => <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>)}
           </TabsList>

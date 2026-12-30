@@ -5,6 +5,7 @@
 import { ExcelLink } from "@/components/excel-link";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
+import { Button } from "@/components/ui/button";
 import {
   moneyText,
   useListClients,
@@ -145,7 +146,12 @@ export default function ReconcilePage() {
           document of the same kind: WCC excess on WCCs, PFI excess on PFIs.
         </p>
       </div>
-        <ExcelLink path={kind === "SE" ? "/api/service-entries" : `/api/reconcile?kind=${kind}`} />
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/reports?tab=excess">Excess report</Link>
+          </Button>
+          <ExcelLink path={kind === "SE" ? "/api/service-entries" : `/api/reconcile?kind=${kind}`} />
+        </div>
       </div>
 
       <Tabs value={kind} onValueChange={(v) => { setKind(v as View); setDocId(null); setSeId(null); setQ(""); }}>

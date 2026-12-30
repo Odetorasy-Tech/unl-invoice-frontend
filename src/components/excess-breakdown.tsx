@@ -267,9 +267,10 @@ function ItemDialog({ kind, docId, data, onClose }: { kind: DocKind; docId: numb
 }
 
 /** Which WCC / PFI line an invoice line bills: automatic, a line of the same currency, or not on the document. */
-function LinePicker({ kind, docId, data, line }: {
+function LinePicker({ kind, docId, data, line, onDone }: {
   kind: DocKind; docId: number; data: Breakdown;
   line: { lineRef: string; currency: Cur; matchedKey?: string; byHand: boolean };
+  onDone?: () => void;
 }) {
   const setLink = useSetLineLink(kind, docId);
   const options = data.docLines.filter((d) => d.currency === line.currency);
@@ -277,6 +278,7 @@ function LinePicker({ kind, docId, data, line }: {
   const choose = async (v: string) => {
     try {
       await setLink.mutateAsync({ lineRef: line.lineRef, docLineKey: v === "auto" ? null : v === "none" ? "" : v });
+      onDone?.();
     } catch (err) {
       errorDialog({ title: "Not changed", message: apiErrorMessage(err) });
     }
@@ -306,6 +308,7 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [coverFrom, setCoverFrom] = useState<ExcessLine | null>(null);
+  const [switching, setSwitching] = useState<string | null>(null);
   const removeCover = useRemoveLineCover(kind, docId);
 
   if (isLoading) return <Skeleton className="h-40 w-full rounded-2xl" />;
@@ -395,6 +398,21 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
                           <Link href={`/reconcile?se=${b.seId}`} className="font-mono text-primary hover:underline">{b.seNumber}</Link>
                           {` · ${qty(b.qty)} ${l.unit}`}
                           {b.extraQty > 0 && <span className="font-medium text-violet-700 dark:text-violet-400"> · {qty(b.extraQty)} over</span>}
+                          {b.byHand && <Badge variant="outline" className="ml-1.5 px-1 py-0 text-[10px]">set by hand</Badge>}
+                          {b.lineRef && (
+                            <button type="button" className="ml-2 text-primary hover:underline"
+                              onClick={() => setSwitching(switching === b.lineRef ? null : b.lineRef)}>
+                              {switching === b.lineRef ? "Close" : "Switch line"}
+                            </button>
+                          )}
+                          {b.lineRef && switching === b.lineRef && (
+                            <div className="mt-1 max-w-xs">
+                              <p className="mb-1 text-[11px]">Invoice line "{b.description}" ({b.invoiceNumber}) bills:</p>
+                              <LinePicker kind={kind} docId={docId} data={data}
+                                line={{ lineRef: b.lineRef, currency: l.currency, matchedKey: l.key, byHand: b.byHand }}
+                                onDone={() => setSwitching(null)} />
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

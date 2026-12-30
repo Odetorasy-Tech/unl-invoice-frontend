@@ -253,7 +253,9 @@ export type ExcessLine = {
   difference: number;
   /** MATCH · EXCESS (billed more) · SHORT (billed less) · NOT_BILLED · COVERED (by excess on other lines) · USED (its excess covers other lines) */
   state: "MATCH" | "EXCESS" | "SHORT" | "NOT_BILLED" | "COVERED" | "USED";
-  billedBy: { seId: number; seNumber: string; invoiceNumber: string; qty: number; rate: number; amount: number; extraQty: number }[];
+  billedBy: { seId: number; seNumber: string; invoiceNumber: string; qty: number; rate: number; amount: number; extraQty: number;
+    /** the invoice line behind it, so a person can move it to another line */
+    lineRef: string; byHand: boolean; description: string }[];
   /** excess from other lines put on this line, and this line's excess put on other lines */
   coveredIn: number;
   coveredOut: number;

@@ -236,6 +236,13 @@ export type AutomationSettings = {
   weeklyReportRecipients: string[];
   weeklySapEnabled: boolean;
   sapBatchRecipients: string[];
+  /** daily digest time (Lagos hour, 0-23); each person turns it on in My profile */
+  digestHour: number;
+  /** weekly statements of account to the clients ticked here */
+  statementsEnabled: boolean;
+  statementsWeekday: number; // 0 = Monday
+  statementsHour: number;
+  statementsClientIds: number[];
   schedule: Record<string, string>;
 };
 
@@ -252,7 +259,7 @@ export function useUpdateAutomationSettings() {
   });
 }
 
-export type JobName = "reminders" | "weekly-report" | "weekly-sap";
+export type JobName = "reminders" | "weekly-report" | "weekly-sap" | "digest" | "statements";
 
 export function useRunJob() {
   const qc = useQueryClient();

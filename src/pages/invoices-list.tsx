@@ -176,9 +176,6 @@ export default function Invoices() {
           <Button variant="outline" className="h-11" onClick={() => setBulkOpen(true)}>
             <Upload className="h-4 w-4" /> Upload sheet
           </Button>
-          <Link href="/invoices/new" className="press flex h-11 items-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-brand-foreground hover:opacity-90">
-            <Plus className="h-4 w-4" /> New invoice
-          </Link>
         </div>
       </header>
 
@@ -381,7 +378,7 @@ export default function Invoices() {
         {data && data.total === 0 && (
           <div className="p-6">
             <EmptyState icon={<FileText className="h-6 w-6" />} title={view.hasActive ? "Nothing matches these filters" : "No invoices yet"}
-              hint={view.hasActive ? "Clear a filter or search for something else." : "Create one with New invoice."} />
+              hint={view.hasActive ? "Clear a filter or search for something else." : "Create one with the Create button."} />
           </div>
         )}
         {data && data.total > 0 && (

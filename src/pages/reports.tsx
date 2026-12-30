@@ -1,5 +1,7 @@
+import { CashActualTab } from "@/components/cash-actual-tab";
 // Reports: ageing, cash forecast, WCCs waiting to be invoiced, the Monday report,
 // and overdue reminders.
+import { ReportsPanel } from "@/components/reports-panel";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import {
@@ -624,21 +626,29 @@ function AgeingTab() {
 export default function ReportsPage() {
   return (
     <div className="space-y-6">
+      <div>
+        <h1 className="text-heading font-semibold">Reports</h1>
+        <p className="text-sm text-muted-foreground">What is owed, what is coming in, and every download in one place.</p>
+      </div>
       <Tabs defaultValue="ageing">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList className="w-max">
             <TabsTrigger value="ageing">Ageing</TabsTrigger>
+            <TabsTrigger value="actual">Expected vs received</TabsTrigger>
             <TabsTrigger value="forecast">Cash forecast</TabsTrigger>
             <TabsTrigger value="wccs">WCCs to invoice</TabsTrigger>
             <TabsTrigger value="weekly">Monday report</TabsTrigger>
             <TabsTrigger value="reminders">Overdue reminders</TabsTrigger>
+            <TabsTrigger value="downloads">More downloads</TabsTrigger>
           </TabsList>
         </div>
         <TabsContent value="ageing" className="mt-6"><AgeingTab /></TabsContent>
+        <TabsContent value="actual" className="mt-6"><CashActualTab /></TabsContent>
         <TabsContent value="forecast" className="mt-6"><CashForecastTab /></TabsContent>
         <TabsContent value="wccs" className="mt-6"><WccsTab /></TabsContent>
         <TabsContent value="weekly" className="mt-6"><WeeklyTab /></TabsContent>
         <TabsContent value="reminders" className="mt-6"><RemindersTab /></TabsContent>
+        <TabsContent value="downloads" className="mt-6"><ReportsPanel /></TabsContent>
       </Tabs>
     </div>
   );

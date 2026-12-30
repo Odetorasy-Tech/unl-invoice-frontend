@@ -177,7 +177,7 @@ function MoveLine({ m, here }: { m: ExcessMove; here: { kind: DocKind; id: numbe
   );
 }
 
-export function ReconcileDocPanel({ view, compact }: { view: DocView; compact?: boolean }) {
+export function ReconcileDocPanel({ view, compact, onEditSe }: { view: DocView; compact?: boolean; onEditSe?: (seId: number) => void }) {
   const [useFor, setUseFor] = useState<SePosition | null>(null);
   const rows: [string, keyof DocView][] = [
     ["Original value", "originalValue"],
@@ -229,13 +229,25 @@ export function ReconcileDocPanel({ view, compact }: { view: DocView; compact?: 
             <div key={s.id} className="space-y-1 rounded-xl border p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Link href={`/reconcile?se=${s.id}`} className="font-mono font-medium text-primary hover:underline">SE {s.seNumber}</Link>
-                {hasFree && (
-                  <Button size="sm" variant="outline" onClick={() => setUseFor(s)}>Use excess</Button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {onEditSe && <Button size="sm" variant="ghost" onClick={() => onEditSe(s.id)}>Edit</Button>}
+                  {hasFree && (
+                    <Button size="sm" variant="outline" onClick={() => setUseFor(s)}>Use excess</Button>
+                  )}
+                </div>
               </div>
               <div className="grid gap-x-4 gap-y-0.5 text-xs text-muted-foreground sm:grid-cols-2">
                 <span>Received: {s.received ?? "—"}</span>
-                <span>Invoiced: {s.invoicedOn ?? "not yet"}{s.invoices.length ? ` (${s.invoices.map((i) => i.invoiceNumber).join(", ")})` : ""}</span>
+                <span>
+                  Invoiced: {s.invoicedOn ?? "not yet"}
+                  {s.invoices.length > 0 && <> (
+                    {s.invoices.map((i, n) => (
+                      <span key={`${i.documentType ?? "INVOICE"}:${i.id}`}>
+                        {n > 0 && ", "}
+                        <Link href={(i.documentType ?? "INVOICE") === "INVOICE" ? `/invoices/${i.id}` : `/location-invoices/${i.id}`} className="text-primary hover:underline">{i.invoiceNumber}</Link>
+                      </span>
+                    ))})</>}
+                </span>
                 <span>SE value: {moneyText(s.value)}</span>
                 <span>Invoiced value: {moneyText(s.invoicedValue)}</span>
                 <span>Covers {docLabel(view)}: {moneyText(s.allocated)}</span>

@@ -1,4 +1,6 @@
 import { serverPdfOr } from "@/lib/server-pdf";
+import { ActivityCard } from "@/components/activity-card";
+import { QuickTracking } from "@/components/tracking/quick-tracking";
 import { useState } from "react";
 import { RejectDialog, isOpenRejection } from "@/components/reject-dialog";
 import { Link, useLocation, useParams } from "wouter";
@@ -335,7 +337,7 @@ export default function DebitNoteDetail() {
               </div>
             </DetailCard>
 
-            <DetailCard title="Payment tracking">
+            <DetailCard title="Payment tracking" action={<QuickTracking kind="debit_note" record={debitNote} />}>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="flex items-center gap-2 text-sm">
                   {debitNote.paid ? <CheckCircle2 className="h-5 w-5 text-green-600" /> : null}
@@ -350,6 +352,8 @@ export default function DebitNoteDetail() {
                 )}
               </div>
             </DetailCard>
+
+            <ActivityCard kind="debit-note" id={debitNote.id} />
 
             <DetailCard
               title={`Other debit notes for ${debitNote.clientCode || debitNote.clientName || "this client"}`}

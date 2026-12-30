@@ -25,6 +25,8 @@ import {
   FileQuestion,
   Sheet as SheetIcon,
   Wallet,
+  MonitorDown,
+  AlarmClock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -38,6 +40,8 @@ import {
 } from "./ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
+import { usePushRefresh, useInstall } from "@/lib/pwa";
+import { GlobalSearch } from "@/components/global-search";
 import { useTheme } from "./theme-provider";
 import { useAuth } from "@/hooks/use-auth";
 import { useHasRole, useLogout } from "@/api-client";
@@ -57,15 +61,15 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Overview",
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/stuck", label: "Needs attention", icon: AlarmClock },
       { href: "/approvals", label: "Approvals", icon: ShieldCheck },
     ],
   },
   {
     label: "Documents",
     items: [
-      { href: "/invoices", label: "Invoices", icon: FileText, also: ["/location-invoices", "/reimbursable"] },
-      { href: "/wcc", label: "WCCs", icon: ClipboardCheck },
-      { href: "/service-entries", label: "Service entries", icon: Link2 },
+      { href: "/invoices", label: "Invoices", icon: FileText, also: ["/location-invoices", "/reimbursable", "/tracking", "/postings"] },
+      { href: "/wcc", label: "WCCs & SEs", icon: ClipboardCheck, also: ["/service-entries", "/reconcile"] },
       { href: "/proformas", label: "Pro formas", icon: FileQuestion },
       { href: "/debit-notes", label: "Debit notes", icon: ReceiptText },
     ],
@@ -74,7 +78,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Money",
     items: [
       // one entry for the payments workspace; its tabs reach the other money pages
-      { href: "/receive-payment", label: "Payments", icon: Wallet, also: ["/payment-advices", "/postings", "/tracking", "/reconcile"] },
+      { href: "/receive-payment", label: "Payments", icon: Wallet, also: ["/payment-advices", "/payments"] },
     ],
   },
   {
@@ -145,14 +149,20 @@ function titleFor(location: string): string {
   if (location === "/profile") return "My profile";
   if (location.startsWith("/settings")) return "Settings";
   if (location === "/tracking") return "Tracking";
-  if (location === "/postings") return "Postings & Payments";
+  if (location === "/postings") return "SAP postings";
+  if (location === "/reconcile") return "Reconcile";
+  if (location === "/stuck") return "Needs attention";
+  if (location === "/receive-payment") return "Receive payment";
+  if (location === "/payments/unpaid") return "Unpaid";
+  if (location === "/payments/report") return "Payment report";
+  if (location.startsWith("/payments")) return "Payments";
   if (location === "/reports") return "Reports";
   if (location.startsWith("/approvals")) return "Approvals";
   if (location.startsWith("/service-entries")) return "Service entries";
   if (location.startsWith("/proformas")) return "Pro forma invoices";
-  if (location.startsWith("/tracker")) return "Trackers and reports";
+  if (location.startsWith("/tracker")) return "Offline trackers";
   if (location.startsWith("/payment-advices")) return "Payment advices";
-  if (location === "/wcc") return "WCC";
+  if (location === "/wcc") return "WCCs";
   if (location.startsWith("/wcc/")) return "WCC details";
   if (location.startsWith("/location-invoices")) return "Location invoice";
   if (location.startsWith("/reimbursable")) return "Reimbursable";
@@ -301,6 +311,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const logout = useLogout();
   const isActive = useIsActive();
+  const install = useInstall();
+  usePushRefresh(Boolean(user));
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -442,6 +454,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <GlobalSearch />
               {canCreate && (
                 <div className="hidden md:block">
                   <CreateMenu onBulk={() => setBulkOpen(true)} />
@@ -475,6 +488,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   <DropdownMenuItem onClick={() => setLocation("/settings")} className="cursor-pointer gap-2">
                     <Settings className="h-4 w-4" /> Settings
                   </DropdownMenuItem>
+                  {!install.installed && (install.canPrompt || install.iosManual) && (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        if (install.canPrompt) return void install.install();
+                        setLocation("/profile"); // iPhone/iPad: the steps are on the profile page
+                        setTimeout(() => document.getElementById("app")?.scrollIntoView({ behavior: "smooth" }), 400);
+                      }}
+                      className="cursor-pointer gap-2"
+                    >
+                      <MonitorDown className="h-4 w-4" /> Install the app
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={handleLogout}

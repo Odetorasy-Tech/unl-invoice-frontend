@@ -178,9 +178,6 @@ export default function Dashboard() {
             <Link href="/receive-payment" className="press flex h-11 items-center gap-2 rounded-full border border-accent-2/40 bg-background/70 px-5 text-body font-medium text-accent-2 backdrop-blur hover:bg-accent-2-soft">
               <Wallet className="h-4 w-4" /> Receive payment
             </Link>
-            <Link href="/invoices/new" className="press flex h-11 items-center gap-2 rounded-full bg-brand px-5 text-body font-semibold text-brand-foreground hover:opacity-90">
-              <Plus className="h-4 w-4" /> New invoice
-            </Link>
           </div>
         </div>
       </header>
@@ -266,7 +263,7 @@ export default function Dashboard() {
             </li>
           ))}
           {!isLoading && data && data.recent.length === 0 && (
-            <li className="py-8 text-center text-muted-foreground">No invoices yet. Create the first one with New invoice.</li>
+            <li className="py-8 text-center text-muted-foreground">No invoices yet. Create the first one with the Create button.</li>
           )}
         </ul>
         <div className="hidden overflow-x-auto md:block">
@@ -297,7 +294,7 @@ export default function Dashboard() {
                 </tr>
               ))}
               {!isLoading && data && data.recent.length === 0 && (
-                <tr><td colSpan={5} className="px-2 py-8 text-center text-muted-foreground">No invoices yet. Create the first one with New invoice.</td></tr>
+                <tr><td colSpan={5} className="px-2 py-8 text-center text-muted-foreground">No invoices yet. Create the first one with the Create button.</td></tr>
               )}
             </tbody>
           </table>

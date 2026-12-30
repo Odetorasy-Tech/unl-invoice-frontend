@@ -47,7 +47,11 @@ export default function ReceivePaymentPage() {
 
   // the money
   const [receiptId, setReceiptId] = useState<number | null>(null); // a logged payment being knocked off
-  const [clientId, setClientId] = useState<number | null>(null);
+  // ?clientId= (e.g. from Needs attention) opens with that client chosen
+  const [clientId, setClientId] = useState<number | null>(() => {
+    const v = Number(new URLSearchParams(window.location.search).get("clientId"));
+    return Number.isFinite(v) && v > 0 ? v : null;
+  });
   const [currency, setCurrency] = useState("NGN");
   const [amount, setAmount] = useState("");
   const [receivedDate, setReceivedDate] = useState(today());

@@ -8,6 +8,7 @@ import {
   useListClients,
   useListWccs,
   useSaveServiceEntry,
+  SeSaveCancelled,
   type ServiceEntry,
 } from "@/api-client";
 import { wccLabel } from "@/lib/wcc-label";
@@ -120,6 +121,7 @@ export function SeDialog({
       toast({ title: entry ? `SE ${saved.seNumber} saved` : `SE ${saved.seNumber} added` });
       onOpenChange(false);
     } catch (err) {
+      if (err instanceof SeSaveCancelled) return; // went back from the duplicate warning
       errorDialog({ title: "SE not saved", message: apiErrorMessage(err) });
     }
   };

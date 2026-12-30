@@ -36,7 +36,7 @@ import { useToast } from "@/hooks/use-toast";
 
 const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-type Line = { on: boolean; gross: string; wht: string; ncd: string };
+type Line = { on: boolean; gross: string; vat: string; wht: string; ncd: string };
 
 function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => void; edit?: PaymentAdvice | null }) {
   const { data: clientsData } = useListClients();
@@ -48,7 +48,7 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
   const [notes, setNotes] = useState(edit?.notes ?? "");
   const [lines, setLines] = useState<Record<string, Line>>(() => {
     const out: Record<string, Line> = {};
-    for (const it of edit?.items ?? []) out[`${it.documentType}:${it.documentId}`] = { on: true, gross: String(it.gross), wht: String(it.wht || ""), ncd: String(it.ncd || "") };
+    for (const it of edit?.items ?? []) out[`${it.documentType}:${it.documentId}`] = { on: true, gross: String(it.gross), vat: String(it.vat || ""), wht: String(it.wht || ""), ncd: String(it.ncd || "") };
     return out;
   });
   const fromPayment = !!edit && edit.source !== "LOGGED";
@@ -66,13 +66,13 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
     return list;
   }, [open_, edit]);
 
-  const line = (k: string, outstanding: number): Line => lines[k] ?? { on: false, gross: String(outstanding), wht: "", ncd: "" };
+  const line = (k: string, outstanding: number): Line => lines[k] ?? { on: false, gross: String(outstanding), vat: "", wht: "", ncd: "" };
   const set = (k: string, outstanding: number, patch: Partial<Line>) => setLines((s) => ({ ...s, [k]: { ...line(k, outstanding), ...patch } }));
   const num = (v: string) => Number(String(v).replace(/,/g, "")) || 0;
   const chosen = items.filter((o) => line(`${o.type}:${o.id}`, o.outstanding).on);
   const total = chosen.reduce((t, o) => {
     const l = line(`${o.type}:${o.id}`, o.outstanding);
-    return t + num(l.gross) - num(l.wht) - num(l.ncd);
+    return t + num(l.gross) - num(l.vat) - num(l.wht) - num(l.ncd);
   }, 0);
 
   const submit = async () => {
@@ -83,7 +83,7 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
         clientId, currency, clientAdviceNumber: number.trim(), adviceDate: adviceDate || null, notes,
         items: chosen.map((o) => {
           const l = line(`${o.type}:${o.id}`, o.outstanding);
-          return { documentType: o.type as any, documentId: o.id, gross: num(l.gross), wht: num(l.wht), ncd: num(l.ncd) };
+          return { documentType: o.type as any, documentId: o.id, gross: num(l.gross), vat: num(l.vat), wht: num(l.wht), ncd: num(l.ncd) };
         }),
       });
       toast({ title: `Payment advice ${a.internalId} saved` });
@@ -141,13 +141,14 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
                   <TableHead>Document</TableHead>
                   <TableHead className="text-right">Owed</TableHead>
                   <TableHead>Gross paid</TableHead>
+                  <TableHead>VAT withheld</TableHead>
                   <TableHead>WHT</TableHead>
                   <TableHead>NCD</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!clientId && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Pick a client first.</TableCell></TableRow>}
-                {clientId && items.length === 0 && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Nothing owed in {currency}.</TableCell></TableRow>}
+                {!clientId && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Pick a client first.</TableCell></TableRow>}
+                {clientId && items.length === 0 && <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">Nothing owed in {currency}.</TableCell></TableRow>}
                 {items.map((o) => {
                   const k = `${o.type}:${o.id}`;
                   const l = line(k, o.outstanding);
@@ -160,6 +161,7 @@ function AdviceDialog({ open, onClose, edit }: { open: boolean; onClose: () => v
                       </TableCell>
                       <TableCell className="text-right font-mono text-sm">{money(o.outstanding)}</TableCell>
                       <TableCell><Input className="h-8 w-28" inputMode="decimal" disabled={fromPayment} value={l.gross} onChange={(e) => set(k, o.outstanding, { gross: e.target.value, on: true })} /></TableCell>
+                      <TableCell><Input className="h-8 w-24" inputMode="decimal" disabled={fromPayment} value={l.vat} onChange={(e) => set(k, o.outstanding, { vat: e.target.value, on: true })} /></TableCell>
                       <TableCell><Input className="h-8 w-24" inputMode="decimal" disabled={fromPayment} value={l.wht} onChange={(e) => set(k, o.outstanding, { wht: e.target.value, on: true })} /></TableCell>
                       <TableCell><Input className="h-8 w-24" inputMode="decimal" disabled={fromPayment} value={l.ncd} onChange={(e) => set(k, o.outstanding, { ncd: e.target.value, on: true })} /></TableCell>
                     </TableRow>
@@ -196,7 +198,7 @@ const SOURCE_TABS: { value: Tab; label: string }[] = [
 const SOURCE_TONE = { LOGGED: "blue", RECEIPT: "green", DOCUMENT: "violet" } as const;
 
 export default function PaymentAdvicesPage() {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get("q") ?? ""); // ?q= from search
   const [source, setSource] = useState<Tab>("ALL");
   const cancelledTab = source === "CANCELLED";
   const { data, isLoading } = usePaymentAdvices(

@@ -2,7 +2,8 @@
 import { refreshAfterChange } from "./refresh";
 import { runAsJob } from "./jobs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiUrl, customFetch } from "./custom-fetch";
+import { ApiError, apiUrl, customFetch } from "./custom-fetch";
+import { confirmDialog } from "@/components/feedback";
 
 export type SeInvoice = {
   documentType: "INVOICE" | "LOCATION_INVOICE";
@@ -45,6 +46,8 @@ export type ServiceEntryInput = {
   amountNgn?: number | null;
   seDate?: string | null;
   notes?: string;
+  /** save even though it looks like an SE already in the app */
+  allowDuplicate?: boolean;
 };
 
 export type CurrencyBalance = {
@@ -118,14 +121,44 @@ export function useServiceEntries(params: { q?: string; clientId?: number; wccId
   });
 }
 
+/** The person chose "Go back" on the duplicate warning: nothing to report. */
+export class SeSaveCancelled extends Error {
+  constructor() {
+    super("Not saved.");
+    this.name = "SeSaveCancelled";
+  }
+}
+
+type SeDuplicateError = { code?: string; duplicates: { id: number; seNumber: string; reason: string }[] };
+
 export function useSaveServiceEntry() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id?: number; data: ServiceEntryInput }) =>
-      customFetch<ServiceEntry>(id ? `/api/service-entries/${id}` : "/api/service-entries", {
-        method: id ? "PUT" : "POST",
-        body: JSON.stringify(data),
-      }),
+    mutationFn: async ({ id, data }: { id?: number; data: ServiceEntryInput }) => {
+      const send = (body: ServiceEntryInput) =>
+        customFetch<ServiceEntry>(id ? `/api/service-entries/${id}` : "/api/service-entries", {
+          method: id ? "PUT" : "POST",
+          body: JSON.stringify(body),
+        });
+      try {
+        return await send(data);
+      } catch (err) {
+        // looks like an SE already in the app: show the matches, save only if the person says so
+        const info = err instanceof ApiError ? (err.data as SeDuplicateError | null) : null;
+        if (info?.code !== "possible_duplicate") throw err;
+        const ok = await confirmDialog({
+          title: "This SE may be a duplicate",
+          description:
+            "These SEs look the same:\n\n" +
+            info.duplicates.map((d) => `• ${d.seNumber}: ${d.reason}`).join("\n") +
+            "\n\nSave this SE anyway?",
+          confirmText: "Save anyway",
+          cancelText: "Go back",
+        });
+        if (!ok) throw new SeSaveCancelled();
+        return send({ ...data, allowDuplicate: true });
+      }
+    },
     onSuccess: () => {
       invalidateSe(qc);
       qc.invalidateQueries({ queryKey: ["/api/invoices"] });
@@ -218,8 +251,12 @@ export function findDuplicateInvoices(p: {
   poNumber?: string | null;
   currency?: string;
   excludeId?: number;
+  seNumber?: string | null;
+  invoiceNumber?: string;
 }) {
   const qs = new URLSearchParams({ clientId: String(p.clientId), period: p.period });
+  if (p.seNumber) qs.set("seNumber", p.seNumber);
+  if (p.invoiceNumber) qs.set("invoiceNumber", p.invoiceNumber);
   if (p.total != null) qs.set("total", p.total.toFixed(2));
   if (p.poNumber) qs.set("poNumber", p.poNumber);
   if (p.currency) qs.set("currency", p.currency);

@@ -1,3 +1,4 @@
+import { AppNotificationsCard } from "@/components/app-notifications-card";
 import { SessionsCard } from "@/components/sessions-card";
 import { assetUrl } from "@/lib/asset-url";
 import { useEffect, useRef, useState } from "react";
@@ -538,7 +539,7 @@ export default function UserSettingsPage() {
     <div className="mx-auto max-w-4xl space-y-6 p-4 pb-20 md:p-6">
       <div>
         <h1 className="text-heading font-semibold">
-          Account Settings
+          My profile
         </h1>
 
         <p className="text-muted-foreground">
@@ -849,16 +850,16 @@ export default function UserSettingsPage() {
       {/* RESET PASSWORD */}
       {/* ------------------------------------------------------------------ */}
 
+      {user.mfaEnabled && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <KeyRound className="h-5 w-5" />
-            Reset Password
+            Forgot your password?
           </CardTitle>
 
           <CardDescription>
-            Reset your password using MFA. Your
-            current password is not required.
+            Set a new one with your authenticator code instead of the current password.
           </CardDescription>
         </CardHeader>
 
@@ -942,6 +943,8 @@ export default function UserSettingsPage() {
         </CardContent>
       </Card>
 
+      )}
+
       {/* ------------------------------------------------------------------ */}
       {/* SECURITY */}
       {/* ------------------------------------------------------------------ */}
@@ -978,13 +981,15 @@ export default function UserSettingsPage() {
                 Enabled
               </div>
             ) : (
-              <div className="text-sm font-medium text-muted-foreground">
-                Not enabled
+              <div className="max-w-[16rem] text-right text-sm text-muted-foreground">
+                Not on yet. You will be asked to set it up with an authenticator app when you next sign in.
               </div>
             )}
           </div>
         </CardContent>
       </Card>
+
+      <AppNotificationsCard />
 
       <SessionsCard />
     </div>

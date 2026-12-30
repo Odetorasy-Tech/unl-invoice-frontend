@@ -1,4 +1,5 @@
 import { serverPdfOr } from "@/lib/server-pdf";
+import { ActivityCard } from "@/components/activity-card";
 import { nextNumbers } from "@/lib/numbering";
 import { refreshAfterChange } from "@/api-client/refresh";
 import { WccInvoicingSource } from "@/components/wcc-invoicing-source";
@@ -1052,6 +1053,7 @@ export default function WccDetail() {
             </DetailCard>
 
             <EmailHistory documentType="WCC" documentId={id} onResend={() => setEmailOpen(true)} />
+            <ActivityCard kind="wcc" id={id} />
           </>
         }
       />

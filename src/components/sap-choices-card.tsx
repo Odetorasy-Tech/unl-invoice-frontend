@@ -23,7 +23,7 @@ const NONE = "__none__";
 type Option = { code: string; name: string };
 
 /** A select that shows the default as chosen until something else is picked. "" = the default. */
-function ChoiceSelect({
+export function ChoiceSelect({
   value,
   fallback,
   options,

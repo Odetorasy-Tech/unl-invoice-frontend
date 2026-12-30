@@ -68,35 +68,9 @@ import {
 import { useLocation } from "wouter";
 
 // ── Company tab ──
-// Deliberately minimal: just a display name for the Settings area itself.
-// The letterhead, TIN and VAT printed on invoices are below it (CompanyProfileEditor).
+// One form: the legal name (also the name on screen and in emails), letterhead, TIN and VAT.
 function CompanyTab() {
-  const { data: settings, isLoading } = useGetCompanySettings();
-  const updateSettings = useUpdateCompanySettings();
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-
-  const [name, setName] = useState("");
-
-  useEffect(() => {
-    if (settings) setName(settings.name || "");
-  }, [settings]);
-
-  const isDirty = settings ? name !== (settings.name || "") : false;
-
-  const handleSave = async () => {
-    try {
-      await updateSettings.mutateAsync({ data: { name } });
-      queryClient.invalidateQueries({ queryKey: getGetCompanySettingsQueryKey() });
-      toast({ title: "Saved", description: "Company name updated." });
-    } catch (err) {
-      toast({
-        title: "Failed to save",
-        description: "Something went wrong. Please try again.",
-        variant: "destructive",
-      });
-    }
-  };
+  const { isLoading } = useGetCompanySettings();
 
   if (isLoading) {
     return <Skeleton className="h-32 w-full rounded-2xl" />;
@@ -104,23 +78,6 @@ function CompanyTab() {
 
   return (
     <div className="space-y-6">
-    <div className="bg-card border rounded-2xl p-6 space-y-4 max-w-md">
-      <div className="space-y-2">
-        <Label htmlFor="company-name">Company name</Label>
-        <Input
-          id="company-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Uniterm Nigeria Limited"
-        />
-        <p className="text-xs text-muted-foreground">
-          The name used in emails and on screen.
-        </p>
-      </div>
-      <Button onClick={handleSave} disabled={!isDirty || updateSettings.isPending}>
-        {updateSettings.isPending ? "Saving..." : "Save"}
-      </Button>
-    </div>
     <CompanyProfileEditor />
     </div>
   );

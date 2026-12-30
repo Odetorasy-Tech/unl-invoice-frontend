@@ -725,34 +725,14 @@ export function TrackingModal({
                   </div>
                 )}
 
-                <TrackingDateField
-                  label="Paid Date"
-                  value={
-                    document.type ===
-                    "debit_note"
-                      ? (
-                          document.original as DebitNote
-                        ).paidDate
-                          ?.slice(
-                            0,
-                            10,
-                          ) ?? ""
-                      : ""
-                  }
-                  onChange={(
-                    value,
-                  ) =>
-                    onSaveTracking({
-                      paid:
-                        Boolean(
-                          value,
-                        ),
-                      paidDate:
-                        value ||
-                        null,
-                    })
-                  }
-                />
+                <div className="space-y-1">
+                  {/* paid comes only from Receive Payment (knock off) */}
+                  <p className="text-xs font-medium text-muted-foreground">Paid</p>
+                  <p className="text-sm">
+                    {document.paid ? "Yes, knocked off" : "No. "}
+                    {!document.paid && <Link href="/receive-payment" className="text-primary hover:underline">Knock off on Receive Payment</Link>}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -803,22 +783,11 @@ export function TrackingModal({
                   }
                 />
 
-                <EditableValue
-                  label="Payment Advice Number"
-                  value={
-                    document.paymentAdviceNumber ??
-                    ""
-                  }
-                  onSave={(
-                    value,
-                  ) =>
-                    onSaveTracking({
-                      paymentAdviceNumber:
-                        value ||
-                        null,
-                    })
-                  }
-                />
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Payment advice</p>
+                  <p className="font-mono text-sm">{document.paymentAdviceNumber || "—"}</p>
+                  <Link href="/payment-advices" className="text-xs text-primary hover:underline">Payment advices</Link>
+                </div>
               </div>
             </div>
           )}
@@ -834,22 +803,11 @@ export function TrackingModal({
                 Payment Advice
               </h3>
 
-              <EditableValue
-                label="Payment Advice Number"
-                value={
-                  document.paymentAdviceNumber ??
-                  ""
-                }
-                onSave={(
-                  value,
-                ) =>
-                  onSaveTracking({
-                    paymentAdviceNumber:
-                      value ||
-                      null,
-                  })
-                }
-              />
+              <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Payment advice</p>
+                  <p className="font-mono text-sm">{document.paymentAdviceNumber || "—"}</p>
+                  <Link href="/payment-advices" className="text-xs text-primary hover:underline">Payment advices</Link>
+                </div>
             </div>
           )}
 

@@ -33,12 +33,7 @@ export default function ProformasList() {
           <h1 className="text-heading font-semibold">Pro forma <span className="font-accent text-primary">invoices</span></h1>
           <p className="text-sm text-muted-foreground">No bank details. Open one to email it or convert it to an invoice.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
         <ExcelLink path="/api/invoices?proforma=true" />
-        <Button onClick={() => setLocation("/invoices/new?proforma=1")}>
-          <Plus className="mr-2 h-4 w-4" /> New pro forma
-        </Button>
-        </div>
       </div>
       <div className="relative max-w-sm">
         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />

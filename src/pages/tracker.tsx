@@ -169,7 +169,7 @@ export default function TrackerPage() {
       setPlan(null);
       toast({
         title: `${TYPE_TEXT[trackerType].tab} uploaded: ${c.rows} rows`,
-        description: isWcc ? undefined : `${c.added ? `${c.added} invoices added to the app. ` : ""}${c.sentDates} sent dates, ${c.dueDates} due dates, ${c.payments} payments added.${c.unpaid ? ` ${c.unpaid} marked unpaid (outstanding on the tracker, no payment advice).` : ""} ${c.notFound} invoice numbers not in the app.${c.otherClient ? ` ${c.otherClient} belong to another client and were skipped.` : ""}`,
+        description: isWcc ? undefined : `${c.added ? `${c.added} invoices added to the app. ` : ""}${c.sentDates} sent dates, ${c.dueDates} due dates added.${c.paidOnTrackerOnly ? ` ${c.paidOnTrackerOnly} shown as paid on the tracker: knock them off on Receive Payment.` : ""} ${c.notFound} invoice numbers not in the app.${c.otherClient ? ` ${c.otherClient} belong to another client and were skipped.` : ""}`,
       });
     } catch (err) {
       errorDialog({ title: "Tracker not uploaded", message: apiErrorMessage(err) });
@@ -181,8 +181,7 @@ export default function TrackerPage() {
 
   return (
     <div className="space-y-6">
-      <ReportsPanel />
-      <div className="flex flex-wrap items-start justify-between gap-3 border-t pt-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-heading font-semibold">Offline <span className="font-accent text-primary">trackers</span></h1>
           <p className="text-sm text-muted-foreground">

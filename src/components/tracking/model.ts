@@ -285,3 +285,43 @@ export async function updateTrackingFn(doc: TrackingDocument, data: any) {
     });
   }
 }
+
+/** A document record from the API (invoice, location invoice or debit note) as the tracking panel shows it. */
+export function recordToTracking(
+  kind: DocumentType,
+  r: any,
+  extra: { clientName?: string; clientCode?: string } = {},
+): TrackingDocument {
+  const common = {
+    id: r.id,
+    clientId: r.clientId,
+    clientName: r.clientName || extra.clientName || "Unknown Client",
+    clientCode: r.clientCode || extra.clientCode || undefined,
+    currency: r.currency,
+    sentDate: r.sentDate,
+    dueDate: r.dueDate,
+    rejectedDate: r.rejectedDate,
+    resubmittedDate: r.resubmittedDate,
+    paid: Boolean(r.paid),
+    original: r,
+  };
+  if (kind === "location_invoice") {
+    return {
+      ...common, type: "location_invoice", number: r.invoiceNumber, date: r.invoiceDate,
+      total: safeNumber(r.total), posted: Boolean(r.posted), paymentAdviceNumber: r.paymentAdviceNumber,
+      locationName: r.locationName, locationKind: r.kind, description: `${r.kind} location invoice`,
+    };
+  }
+  if (kind === "debit_note") {
+    return {
+      ...common, type: "debit_note", number: r.debitNoteNumber, date: r.date,
+      total: safeNumber(r.amount), posted: false, paymentAdviceNumber: undefined, description: r.description,
+    };
+  }
+  return {
+    ...common, type: "invoice", number: r.invoiceNumber, date: r.invoiceDate,
+    total: safeNumber(r.total), posted: Boolean(r.posted), paymentAdviceNumber: r.paymentAdviceNumber,
+    sapSalesOrderNumber: r.sapSalesOrderNumber, sapInvoiceNumber: r.sapInvoiceNumber,
+    locationName: undefined, locationKind: undefined, description: r.description ?? undefined,
+  };
+}

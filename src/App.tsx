@@ -25,6 +25,8 @@ const ReceivePaymentPage = lazy(() => import("./pages/receive-payment"));
 const PaymentAdvicesPage = lazy(() => import("./pages/payment-advices"));
 const PaymentDetailPage = lazy(() => import("./pages/payment-detail"));
 const PaymentReportPage = lazy(() => import("./pages/payment-report"));
+const UnpaidPage = lazy(() => import("./pages/unpaid"));
+const StuckPage = lazy(() => import("./pages/stuck"));
 const UserSettingsPage = lazy(() => import("./pages/UserSettings"));
 const LocationInvoiceFormPage = lazy(() => import("./pages/location-invoice-form"));
 const LocationInvoiceDetail = lazy(() => import("./pages/location-invoice-detail"));
@@ -41,7 +43,7 @@ import LoginPage from "./pages/login";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ProtectedRoute } from "@/components/protected-route";
-import { MoneyWorkspace } from "@/components/money-workspace";
+import { InvoiceWorkspace, MoneyWorkspace, WccWorkspace } from "@/components/money-workspace";
 
 // Data fetching. A page that fails to load explains why in a modal
 // (queries can opt out with meta: { silentError: true }).
@@ -96,10 +98,14 @@ class ScreenErrorBoundary extends Component<{ children: ReactNode }, { failed: b
   }
 }
 
-// the five money pages sit inside the payments workspace tabs
-const TrackingPageInMoney = () => <MoneyWorkspace><TrackingPage /></MoneyWorkspace>;
-const PostingsPageInMoney = () => <MoneyWorkspace><PostingsPage /></MoneyWorkspace>;
-const ReconcilePageInMoney = () => <MoneyWorkspace><ReconcilePage /></MoneyWorkspace>;
+// pages that belong together share a workspace (tabs): payments, invoices, WCCs and SEs
+const TrackingPageInMoney = () => <InvoiceWorkspace><TrackingPage /></InvoiceWorkspace>;
+const PostingsPageInMoney = () => <InvoiceWorkspace><PostingsPage /></InvoiceWorkspace>;
+const InvoicesInWorkspace = () => <InvoiceWorkspace><Invoices /></InvoiceWorkspace>;
+const ReconcilePageInMoney = () => <WccWorkspace><ReconcilePage /></WccWorkspace>;
+const ServiceEntriesInWorkspace = () => <WccWorkspace><ServiceEntriesPage /></WccWorkspace>;
+const WccListInWorkspace = () => <WccWorkspace><WccList /></WccWorkspace>;
+const UnpaidPageInMoney = () => <MoneyWorkspace><UnpaidPage /></MoneyWorkspace>;
 const ReceivePaymentPageInMoney = () => <MoneyWorkspace><ReceivePaymentPage /></MoneyWorkspace>;
 const PaymentAdvicesPageInMoney = () => <MoneyWorkspace><PaymentAdvicesPage /></MoneyWorkspace>;
 const PaymentDetailPageInMoney = () => <MoneyWorkspace><PaymentDetailPage /></MoneyWorkspace>;
@@ -154,19 +160,21 @@ function Router() {
               <Route path="/invoices/:id/edit" component={InvoiceFormPage} />
               <Route path="/invoices/:id/copy" component={InvoiceFormPage} />
               <Route path="/invoices/:id" component={InvoiceDetail} />
-              <Route path="/invoices" component={Invoices} />
+              <Route path="/invoices" component={InvoicesInWorkspace} />
               <Route path="/location-invoices" component={Invoices} />
               <Route path="/tracking" component={TrackingPageInMoney} />
               <Route path="/postings" component={PostingsPageInMoney} />
               <Route path="/reports" component={ReportsPage} />
               <Route path="/approvals" component={ApprovalsPage} />
-              <Route path="/service-entries" component={ServiceEntriesPage} />
+              <Route path="/service-entries" component={ServiceEntriesInWorkspace} />
               <Route path="/reconcile" component={ReconcilePageInMoney} />
               <Route path="/proformas" component={ProformasList} />
               <Route path="/tracker" component={TrackerPage} />
               <Route path="/receive-payment" component={ReceivePaymentPageInMoney} />
               <Route path="/payment-advices" component={PaymentAdvicesPageInMoney} />
               <Route path="/payments/report" component={PaymentReportPageInMoney} />
+              <Route path="/payments/unpaid" component={UnpaidPageInMoney} />
+              <Route path="/stuck" component={StuckPage} />
               <Route path="/payments/:id" component={PaymentDetailPageInMoney} />
               <Route path="/approvals/:id" component={ApprovalsPage} />
               <Route path="/settings" component={SettingsPage} />
@@ -178,7 +186,7 @@ function Router() {
               <Route path="/debit-notes/new" component={DebitNoteCreate} />
               <Route path="/debit-notes/:id/edit" component={DebitNoteEdit} />
               <Route path="/debit-notes/:id" component={DebitNoteDetail} />
-              <Route path="/wcc" component={WccList} />
+              <Route path="/wcc" component={WccListInWorkspace} />
               <Route path="/wcc/new" component={WccForm} />
               <Route path="/wcc/:id/edit" component={WccEdit} />
               <Route path="/wcc/:id" component={WccDetail} />

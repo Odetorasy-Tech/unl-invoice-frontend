@@ -97,10 +97,6 @@ export function ReportsPanel() {
           <ClientPick value={trClient} onChange={setTrClient} />
           <DatePick value={trDate} onChange={setTrDate} />
         </ReportCard>
-        <ReportCard title="Ageing" href={reportUrls.ageing(id(ageClient), "all")}
-          description="Everything owed today, by how long it is overdue.">
-          <ClientPick value={ageClient} onChange={setAgeClient} />
-        </ReportCard>
         <ReportCard title="Full offline tracker" href={fullClient ? reportUrls.fullTracker([Number(fullClient)]) : "#"} disabled={!fullClient}
           description="The client's invoice tracker and WCC tracker in one workbook, in the client's own layout.">
           <ClientPick value={fullClient} onChange={setFullClient} all={false} />

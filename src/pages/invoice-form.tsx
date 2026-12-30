@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
 import { useForm } from "react-hook-form";
+import { SapConfirmBox, type SapPicks } from "@/components/invoice-form/sap-confirm";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { format } from "date-fns";
@@ -365,6 +366,7 @@ function InvoiceForm() {
     }
   };
   const applyNextWccPrefill = () => {
+    setSapPicks(null); // each invoice gets its own SAP confirmation
     if (mode !== "new") return false;
     const raw = sessionStorage.getItem("wccConversionQueue");
     if (!raw) return false;
@@ -405,6 +407,14 @@ function InvoiceForm() {
 
   // ── totals ──
   const lineItems = form.watch("lineItems");
+  // new invoices: SAP choices must be confirmed before saving (pro formas never go to SAP)
+  const needsSapConfirm = mode !== "edit" && !isProforma;
+  const [sapPicks, setSapPicks] = useState<SapPicks | null>(null);
+  const lineDescriptions = useMemo(
+    () => (lineItems ?? []).map((li) => (li?.description ?? "").trim()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [JSON.stringify((lineItems ?? []).map((li) => li?.description ?? ""))],
+  );
   const markupPercent = form.watch("markupPercent");
   const markupAmount = form.watch("markupAmount") ?? null;
   const applyVatOnSubtotal = form.watch("applyVatOnSubtotal");
@@ -539,6 +549,11 @@ function InvoiceForm() {
       bankAccountId = singleBank;
     }
 
+    if (needsSapConfirm && !sapPicks) {
+      toast({ title: "Confirm the SAP choices first", description: "Check the sales unit and products under SAP posting, then press Confirm.", variant: "destructive" });
+      document.getElementById("sap-confirm")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     const lines = apiData.lineItems.map((item, index) => ({ ...item, serialNo: index + 1, amount: toNum(item.qty) * toNum(item.rate) }));
     const input = {
       ...apiData,
@@ -551,12 +566,15 @@ function InvoiceForm() {
       applyVatOnSubtotal: vatFlag,
       lineItems: lines,
       ...preparedByPayload(preparedBy, src?.preparedBy, mode === "edit"),
+      ...(needsSapConfirm && sapPicks
+        ? { sapSalesUnit: sapPicks.salesUnit || null, sapMarkupProduct: sapPicks.markupProduct || null, sapLineProducts: sapPicks.lineProducts.map((p) => p || null) }
+        : {}),
     } as unknown as InvoiceInput;
 
-    // a possible duplicate (same client + period + total, or same client + PO + period)?
+    // a possible duplicate (same period + total, PO + period or amount, SE already invoiced, same number)?
     if (mode !== "edit" && !isProforma) {
       try {
-        const dups = await findDuplicateInvoices({ clientId: apiData.clientId, period: apiData.period, total: totals.total, poNumber: apiData.poNumber, currency: apiData.currency });
+        const dups = await findDuplicateInvoices({ clientId: apiData.clientId, period: apiData.period, total: totals.total, poNumber: apiData.poNumber, currency: apiData.currency, seNumber: apiData.seNumber, invoiceNumber: apiData.invoiceNumber });
         if (dups.length > 0) {
           const ok = await confirmDialog({
             title: "This may be a duplicate",
@@ -956,6 +974,18 @@ function InvoiceForm() {
                 />
               </div>
             </Section>
+
+            {needsSapConfirm && (
+              <SapConfirmBox
+                clientId={Number(clientId) || 0}
+                description={form.watch("description") ?? ""}
+                markupPercent={toNum(markupPercent)}
+                markupAmount={markupAmount != null ? toNum(markupAmount) : null}
+                lineDescriptions={lineDescriptions}
+                confirmed={sapPicks}
+                onConfirm={setSapPicks}
+              />
+            )}
 
             <Section title="Documents" hint={mode === "edit" ? "New files are added to the ones already on the invoice." : undefined}>
               <AttachFiles files={files} onAdd={addFiles} onRemove={(i) => setFiles((f) => f.filter((_, idx) => idx !== i))} />

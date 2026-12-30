@@ -1,4 +1,6 @@
 import { serverPdfOr } from "@/lib/server-pdf";
+import { ActivityCard } from "@/components/activity-card";
+import { QuickTracking } from "@/components/tracking/quick-tracking";
 import { DocumentFlowCard } from "@/components/document-flow";
 import { RejectDialog, isOpenRejection } from "@/components/reject-dialog";
 import { DocSizeBadge } from "@/components/doc-size-badge";
@@ -623,7 +625,7 @@ export default function InvoiceDetail() {
               <DetailCard
                 title="Lifecycle"
                 icon={<Clock className="h-4 w-4 text-muted-foreground" />}
-                description="Update these dates in the Tracking Center."
+                description="Sent, rejected and SAP dates."
               >
                 <div className="space-y-5">
                   <PhaseRow icon={<Send className="h-4 w-4" />} label="Invoice sent" done={!!invoice.sentDate} color="blue">
@@ -652,20 +654,18 @@ export default function InvoiceDetail() {
                     </p>
                   </PhaseRow>
                   <PhaseRow icon={<CheckCircle2 className="h-4 w-4" />} label="Paid" done={invoice.paid} color="green">
-                    {invoice.paymentAdviceNumber ? (
+                    {invoice.paid ? (
                       <p className="text-xs text-muted-foreground">
-                        Advice No: <span className="font-mono font-medium text-foreground">{invoice.paymentAdviceNumber}</span>
+                        Knocked off{invoice.paymentAdviceNumber ? <> · advice <span className="font-mono font-medium text-foreground">{invoice.paymentAdviceNumber}</span></> : null}
                       </p>
                     ) : (
-                      <p className="text-xs italic text-muted-foreground/60">{invoice.paid ? "Paid" : "Not paid yet"}</p>
+                      <p className="text-xs italic text-muted-foreground/60">
+                        Not paid yet{invoice.paymentAdviceNumber ? ` · advice ${invoice.paymentAdviceNumber} logged, waiting for the money` : ""}
+                      </p>
                     )}
                   </PhaseRow>
                   <div className="flex justify-end">
-                    <Link href="/tracking">
-                      <Button variant="link" size="sm" className="h-auto p-0 text-xs">
-                        Manage tracking <ExternalLink className="ml-1 h-3 w-3" />
-                      </Button>
-                    </Link>
+                    <QuickTracking kind="invoice" record={invoice} />
                   </div>
                 </div>
               </DetailCard>
@@ -674,6 +674,7 @@ export default function InvoiceDetail() {
             <SapChoicesCard docType="INVOICE" id={Number(id)} posted={!!invoice.posted} />
             <PfiReconciliationCard invoiceId={Number(id)} />
             <DocumentFlowCard kind="INVOICE" id={Number(id)} />
+            <ActivityCard kind="invoice" id={Number(id)} />
 
             <SupportingDocuments
               documents={documents as SupportingDoc[]}

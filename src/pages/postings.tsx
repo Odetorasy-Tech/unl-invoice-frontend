@@ -828,7 +828,7 @@ function SapBatches() {
 // ── Pending payments ─────────────────────────────────────────────────────
 const AGING_ORDER = ["Over 90 days", "61-90 days", "31-60 days", "1-30 days", "Not due", "No due date"];
 
-function PendingPayments() {
+export function PendingPayments() {
   const [clientId, setClientId] = useState("all-clients");
   const [currency, setCurrency] = useState("all");
   const [stage, setStage] = useState<"all" | "sent" | "posted">("all");
@@ -929,11 +929,9 @@ export default function PostingsPage() {
         <TabsList>
           <TabsTrigger value="postings">Pending postings</TabsTrigger>
           <TabsTrigger value="sap">SAP batches & results</TabsTrigger>
-          <TabsTrigger value="payments">Pending payments</TabsTrigger>
         </TabsList>
         <TabsContent value="postings" className="mt-6"><PendingPostings /></TabsContent>
         <TabsContent value="sap" className="mt-6"><SapBatches /></TabsContent>
-        <TabsContent value="payments" className="mt-6"><PendingPayments /></TabsContent>
       </Tabs>
     </div>
   );

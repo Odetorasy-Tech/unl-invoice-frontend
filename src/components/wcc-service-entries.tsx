@@ -1,14 +1,20 @@
 // On a WCC's page: its SEs, the reconciliation (invoiced SE value against the WCC value),
-// excess generated and where it was used.
+// excess generated and where it was used. SEs can be added, edited, or an SE already in the
+// app (not linked yet) can be linked to this WCC from here.
 import { useState } from "react";
 import { Link } from "wouter";
-import { ArrowRightLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Link2, Plus, Trash2 } from "lucide-react";
 import {
   apiErrorMessage,
   useDeleteWccExcess,
+  useLinkSe,
+  useServiceEntries,
   useWccServiceEntries,
   type ServiceEntry,
 } from "@/api-client";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
 import { ReconcileDocPanel } from "@/components/reconcile-doc";
 import { SeDialog } from "@/components/se-dialog";
 import { confirmDialog, errorDialog } from "@/components/feedback";
@@ -19,11 +25,52 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number }) {
+function LinkExistingSe({ wccId, clientId, open, onOpenChange }: { wccId: number; clientId?: number; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [q, setQ] = useState("");
+  const { data, isLoading } = useServiceEntries({ filter: "no_wcc", clientId, q: q.trim() || undefined });
+  const link = useLinkSe();
+  const { toast } = useToast();
+  const pick = async (se: ServiceEntry) => {
+    try {
+      await link.mutateAsync({ seId: se.id, kind: "WCC", id: wccId });
+      toast({ title: `SE ${se.seNumber} linked to this WCC` });
+      onOpenChange(false);
+    } catch (err) {
+      errorDialog({ title: "Not linked", message: apiErrorMessage(err) });
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Link an existing SE</DialogTitle>
+          <DialogDescription>SEs of this client that are not linked to a WCC or pro forma yet.</DialogDescription>
+        </DialogHeader>
+        <Input placeholder="SE number or PO" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="max-h-[50vh] space-y-2 overflow-y-auto">
+          {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+          {!isLoading && (data ?? []).length === 0 && <p className="text-sm text-muted-foreground">No unlinked SE for this client. Use Add SE.</p>}
+          {(data ?? []).map((se) => (
+            <div key={se.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm">
+              <div>
+                <span className="font-mono font-medium">{se.seNumber}</span>
+                <span className="text-muted-foreground">{se.poNumber ? ` · PO ${se.poNumber}` : ""}{se.seDate ? ` · ${se.seDate}` : ""}</span>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => pick(se)} disabled={link.isPending}>Link</Button>
+            </div>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function WccServiceEntries({ wccId, clientId }: { wccId: number; clientId?: number }) {
   const { data, isLoading } = useWccServiceEntries(wccId);
   const removeApp = useDeleteWccExcess();
   const [editing, setEditing] = useState<ServiceEntry | null>(null);
   const [adding, setAdding] = useState(false);
+  const [linking, setLinking] = useState(false);
 
   if (isLoading || !data) return null;
   const { summary } = data;
@@ -50,11 +97,14 @@ export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number 
           <CardTitle className="text-base">Service entries (SE)</CardTitle>
           <CardDescription className="text-xs">SEs raised from this WCC, and the invoices billed on each.</CardDescription>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button size="sm" variant="outline" asChild>
             <Link href={reconcileHref}>
               <ArrowRightLeft className="mr-2 h-4 w-4" /> Reconcile
             </Link>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setLinking(true)}>
+            <Link2 className="mr-2 h-4 w-4" /> Link existing SE
           </Button>
           <Button size="sm" onClick={() => setAdding(true)}>
             <Plus className="mr-2 h-4 w-4" /> Add SE
@@ -62,52 +112,11 @@ export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number 
         </div>
       </CardHeader>
       <CardContent className="pt-4 space-y-4">
-        {rec && <ReconcileDocPanel view={rec} />}
-
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>SE number</TableHead>
-              <TableHead className="text-right">Amount</TableHead>
-              <TableHead>Invoices</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.serviceEntries.length === 0 && (
-              <TableRow><TableCell colSpan={3} className="text-center text-muted-foreground py-6">No SE yet. Click Add SE.</TableCell></TableRow>
-            )}
-            {data.serviceEntries.map((se) => (
-              <TableRow key={se.id} className="cursor-pointer" onClick={() => setEditing(se)}>
-                <TableCell className="font-mono font-medium">{se.seNumber}</TableCell>
-                <TableCell className="text-right font-mono text-sm whitespace-nowrap">
-                  {[
-                    (se.effectiveUsd ?? se.amountUsd) != null ? `USD ${money((se.effectiveUsd ?? se.amountUsd)!)}` : "",
-                    (se.effectiveNgn ?? se.amountNgn) != null ? `NGN ${money((se.effectiveNgn ?? se.amountNgn)!)}` : "",
-                  ].filter(Boolean).join(" · ") || "—"}
-                  {se.amountFromInvoices && <span className="block text-[11px] text-muted-foreground">from its invoices, before VAT</span>}
-                </TableCell>
-                <TableCell className="text-sm">
-                  {se.invoices.length === 0 ? (
-                    <Badge variant="outline">Not invoiced</Badge>
-                  ) : (
-                    se.invoices.map((i, n) => (
-                      <span key={`${i.documentType}:${i.id}`}>
-                        {n > 0 && ", "}
-                        <Link
-                          href={i.documentType === "INVOICE" ? `/invoices/${i.id}` : `/location-invoices/${i.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="font-mono text-primary hover:underline"
-                        >
-                          {i.invoiceNumber}
-                        </Link>
-                      </span>
-                    ))
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        {rec ? (
+          <ReconcileDocPanel view={rec} onEditSe={(id) => setEditing(data.serviceEntries.find((x) => x.id === id) ?? null)} />
+        ) : data.serviceEntries.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">No SE yet. Add one, or link an SE already in the app.</p>
+        ) : null}
 
 
         {(data.excessUsed.length > 0 || data.excessReceived.length > 0) && (
@@ -137,6 +146,7 @@ export function WccServiceEntries({ wccId }: { wccId: number; clientId?: number 
       </CardContent>
 
       <SeDialog open={adding} onOpenChange={setAdding} wccId={wccId} />
+      <LinkExistingSe wccId={wccId} clientId={clientId} open={linking} onOpenChange={setLinking} />
       <SeDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} entry={editing} />
 
     </Card>

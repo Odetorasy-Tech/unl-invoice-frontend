@@ -51,7 +51,8 @@ export function CompanyProfileEditor() {
   const save = async () => {
     setSaving(true);
     try {
-      await customFetch("/api/settings/company", { method: "PUT", body: JSON.stringify({ profile: p }) });
+      // one company name: the legal name is also the name shown on screen and in emails
+      await customFetch("/api/settings/company", { method: "PUT", body: JSON.stringify({ profile: p, name: p.legalName }) });
       forgetCompanyProfile();
       await loadCompanyProfile();
       toast({ title: "Saved", description: "New invoices and PDFs use these settings." });

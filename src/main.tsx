@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { setBaseUrl, setAuthTokenGetter } from "@/api-client";
 import App from "./App";
 import "./index.css";
+import { startPwa } from "@/lib/pwa";
 
 // Only set when calling a separately-hosted API without a shared custom
 // domain (e.g. testing against the *.workers.dev URL before you have a
@@ -20,5 +21,11 @@ try {
   /* storage blocked: nothing to remove */
 }
 setAuthTokenGetter(() => null);
+
+// Install button + service worker (push notifications). A tapped notification opens its page here.
+startPwa((path) => {
+  window.history.pushState(null, "", path);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+});
 
 createRoot(document.getElementById("root")!).render(<App />);

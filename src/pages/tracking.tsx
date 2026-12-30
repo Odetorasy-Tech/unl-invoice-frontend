@@ -7,7 +7,7 @@ import { useUpdateInvoiceTracking, useUpdateDebitNoteTracking, customFetch, refr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { type Payment, type PaymentForm, type TrackingDocument, type TrackingTab, emptyPaymentForm, safeNumber, updateTrackingFn } from "@/components/tracking/model";
+import { type Payment, type PaymentForm, type TrackingDocument, type TrackingTab, emptyPaymentForm, recordToTracking, safeNumber, updateTrackingFn } from "@/components/tracking/model";
 import { BulkActionModal } from "@/components/tracking/BulkActionModal";
 import { TrackingModal } from "@/components/tracking/TrackingModal";
 import { StatCard, TabButton, TrackingCard, TrackingRow } from "@/components/tracking/parts";
@@ -26,39 +26,8 @@ type TrackingPage = {
 const TAB_KIND: Record<TrackingTab, string> = { all: "ALL", invoice: "INVOICE", location_invoice: "LOCATION", debit_note: "DEBIT_NOTE" };
 
 function toTrackingDocument(row: TrackingPage["rows"][number]): TrackingDocument {
-  const r = row.record;
-  const common = {
-    id: r.id,
-    clientId: r.clientId,
-    clientName: r.clientName || row.clientName || "Unknown Client",
-    clientCode: r.clientCode || row.clientCode || undefined,
-    currency: r.currency,
-    sentDate: r.sentDate,
-    dueDate: r.dueDate,
-    rejectedDate: r.rejectedDate,
-    resubmittedDate: r.resubmittedDate,
-    paid: Boolean(r.paid),
-    original: r,
-  };
-  if (row.kind === "LOCATION") {
-    return {
-      ...common, type: "location_invoice", number: r.invoiceNumber, date: r.invoiceDate,
-      total: safeNumber(r.total), posted: Boolean(r.posted), paymentAdviceNumber: r.paymentAdviceNumber,
-      locationName: r.locationName, locationKind: r.kind, description: `${r.kind} location invoice`,
-    };
-  }
-  if (row.kind === "DEBIT_NOTE") {
-    return {
-      ...common, type: "debit_note", number: r.debitNoteNumber, date: r.date,
-      total: safeNumber(r.amount), posted: false, paymentAdviceNumber: undefined, description: r.description,
-    };
-  }
-  return {
-    ...common, type: "invoice", number: r.invoiceNumber, date: r.invoiceDate,
-    total: safeNumber(r.total), posted: Boolean(r.posted), paymentAdviceNumber: r.paymentAdviceNumber,
-    sapSalesOrderNumber: r.sapSalesOrderNumber, sapInvoiceNumber: r.sapInvoiceNumber,
-    locationName: undefined, locationKind: undefined, description: r.description ?? undefined,
-  };
+  const kind = row.kind === "LOCATION" ? "location_invoice" : row.kind === "DEBIT_NOTE" ? "debit_note" : "invoice";
+  return recordToTracking(kind, row.record, { clientName: row.clientName, clientCode: row.clientCode });
 }
 
 /* ============================================================

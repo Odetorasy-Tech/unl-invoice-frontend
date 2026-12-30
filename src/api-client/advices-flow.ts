@@ -11,6 +11,8 @@ export type PaymentAdviceItem = {
   documentId: number;
   number?: string;
   gross: number;
+  /** VAT withheld by the client */
+  vat: number;
   wht: number;
   ncd: number;
   net: number;
@@ -44,7 +46,7 @@ export type PaymentAdviceInput = {
   adviceDate?: string | null;
   currency: "USD" | "NGN";
   notes?: string;
-  items: { documentType: AdviceDocType; documentId: number; gross: number; wht?: number; ncd?: number; net?: number | null }[];
+  items: { documentType: AdviceDocType; documentId: number; gross: number; vat?: number; wht?: number; ncd?: number; net?: number | null }[];
 };
 
 const ADVICES = ["payment-advices"];

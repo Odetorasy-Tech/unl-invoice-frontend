@@ -44,6 +44,11 @@ export type SePosition = {
   excess: Money;
   excessUsed: Money;
   excessAvailable: Money;
+  /** this currency's excess that went to cover the other currency (old records) */
+  excessCoveredOther?: Money;
+  /** more used than there is: needs a move reversed */
+  excessOverUsed?: Money;
+  excessFlags?: string[];
 };
 
 export type DocSummary = {
@@ -66,6 +71,11 @@ export type DocSummary = {
   excessGenerated: Money;
   excessUtilised: Money;
   availableExcess: Money;
+  excessCoveredOther?: Money;
+  excessOverUsed?: Money;
+  excessFlags?: string[];
+  /** agreed rate (naira per dollar) for moving excess between currencies: the location's rate */
+  excessRate?: number | null;
   seCount: number;
   notInvoiced: number;
 };
@@ -86,15 +96,26 @@ export type SeStory = {
   history: { action: string; detail: string; at: string }[];
 };
 
+/** Covers `amount` of the target in targetCurrency: the SE's same-currency excess first,
+ *  then the rest from its other currency at the agreed rate. */
 export type UseExcessInput = {
   seId: number;
   targetKind: DocKind;
   targetId: number;
-  seCurrency: Cur;
   targetCurrency: Cur;
   amount: number;
   note?: string;
 };
+
+export type UseExcessPlan = {
+  parts: { seCurrency: Cur; seAmount: number; targetAmount: number; fxRate: number | null }[];
+  free: Money;
+  need: number;
+};
+
+export function planExcessUse(body: UseExcessInput) {
+  return customFetch<UseExcessPlan>("/api/reconcile/use-excess", { method: "POST", body: JSON.stringify({ ...body, dryRun: true }) });
+}
 
 function invalidate(qc: ReturnType<typeof useQueryClient>) {
   for (const key of ["reconcile", "wcc-service-entries", "service-entries", "se-needs-linking", "/api/wccs", "pfi-reconciliation"]) {
@@ -154,7 +175,7 @@ export function useUseExcess() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: UseExcessInput) =>
-      customFetch<ExcessMove>("/api/reconcile/use-excess", { method: "POST", body: JSON.stringify(body) }),
+      customFetch<ExcessMove[]>("/api/reconcile/use-excess", { method: "POST", body: JSON.stringify(body) }),
     onSuccess: () => invalidate(qc),
   });
 }

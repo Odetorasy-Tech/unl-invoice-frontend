@@ -2,6 +2,7 @@
 // excess went (and came from), with "Use excess" and "Reverse". Used on the Reconcile page,
 // the WCC page and the pro forma invoice page.
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Loader2, Undo2 } from "lucide-react";
 import {
@@ -12,6 +13,7 @@ import {
   useExcessTargets,
   useReverseCoverage,
   useUseExcess,
+  planExcessUse,
   type Cur,
   type DocKind,
   type DocView,
@@ -45,27 +47,39 @@ function UseExcessDialog({ se, kind, open, onClose }: { se: SePosition; kind: Do
   const use = useUseExcess();
   const { toast } = useToast();
   const [targetId, setTargetId] = useState("");
-  const [seCur, setSeCur] = useState<Cur>(se.excessAvailable.USD > 0 ? "USD" : "NGN");
-  const [targetCur, setTargetCur] = useState<Cur>(seCur);
+  const [targetCur, setTargetCur] = useState<Cur>("NGN");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const target = useMemo(() => targets?.find((t) => String(t.id) === targetId), [targets, targetId]);
+  const n = Number(amount.replace(/,/g, ""));
+
+  // how it will be taken: this currency's excess first, then the other at the agreed rate
+  const planKey = target && n > 0 ? JSON.stringify([se.id, target.id, targetCur, n]) : "";
+  const plan = useQuery({
+    queryKey: ["excess-plan", planKey],
+    enabled: open && !!planKey,
+    retry: false,
+    queryFn: () => planExcessUse({ seId: se.id, targetKind: kind, targetId: target!.id, targetCurrency: targetCur, amount: n }),
+  });
 
   const pickTarget = (id: string) => {
     setTargetId(id);
     const t = targets?.find((x) => String(x.id) === id);
     if (!t) return;
-    const cur = CURS.find((c) => t.outstanding[c] > 0) ?? seCur;
+    const cur = CURS.find((c) => t.outstanding[c] > 0) ?? targetCur;
     setTargetCur(cur);
-    if (cur === seCur) setAmount(String(Math.min(se.excessAvailable[seCur], t.outstanding[cur])));
+    setAmount(String(t.outstanding[cur]));
+  };
+  const pickCur = (c: Cur) => {
+    setTargetCur(c);
+    if (target) setAmount(String(target.outstanding[c]));
   };
 
   const save = async () => {
-    const n = Number(amount.replace(/,/g, ""));
     if (!target) return errorDialog({ title: "Pick a document", message: `Pick the ${kind} this excess covers.` });
     if (!(n > 0)) return errorDialog({ title: "Amount missing", message: "Enter an amount above zero." });
     try {
-      await use.mutateAsync({ seId: se.id, targetKind: kind, targetId: target.id, seCurrency: seCur, targetCurrency: targetCur, amount: n, note });
+      await use.mutateAsync({ seId: se.id, targetKind: kind, targetId: target.id, targetCurrency: targetCur, amount: n, note });
       toast({ title: `Excess of SE ${se.seNumber} used on ${docLabel(target)}` });
       onClose();
     } catch (err) {
@@ -99,28 +113,35 @@ function UseExcessDialog({ se, kind, open, onClose }: { se: SePosition; kind: Do
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div className="space-y-1">
-              <Label>From</Label>
-              <Select value={seCur} onValueChange={(v) => setSeCur(v as Cur)}>
+              <Label>Covers</Label>
+              <Select value={targetCur} onValueChange={(v) => pickCur(v as Cur)}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{CURS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
-              <Label>Amount</Label>
+            <div className="col-span-2 space-y-1">
+              <Label>Amount ({targetCur})</Label>
               <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </div>
-            <div className="space-y-1">
-              <Label>Covers</Label>
-              <Select value={targetCur} onValueChange={(v) => setTargetCur(v as Cur)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{CURS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
           </div>
-          {seCur !== targetCur && (
-            <p className="text-xs text-muted-foreground">
-              {target?.fxRate ? `Converted at ₦${recMoney(target.fxRate)} per $1 (the receiving WCC's rate).` : "The receiving WCC has no rate of its own, so the rate of this SE's own WCC is used."}
-            </p>
+          {planKey && (
+            <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+              {plan.isLoading ? (
+                <span className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Working it out…</span>
+              ) : plan.isError ? (
+                <span className="text-destructive">{apiErrorMessage(plan.error)}</span>
+              ) : plan.data ? (
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">It will be taken like this</p>
+                  {plan.data.parts.map((p, i) => (
+                    <p key={i} className={p.seCurrency !== targetCur ? "text-amber-700 dark:text-amber-300" : undefined}>
+                      {p.seCurrency} {recMoney(p.seAmount)} from the {p.seCurrency} excess
+                      {p.seCurrency !== targetCur && ` = ${targetCur} ${recMoney(p.targetAmount)} at ${recMoney(p.fxRate)} (the ${targetCur} excess has run out)`}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           )}
           <div className="space-y-1">
             <Label>Note (optional)</Label>
@@ -129,7 +150,7 @@ function UseExcessDialog({ se, kind, open, onClose }: { se: SePosition; kind: Do
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={use.isPending}>
+          <Button onClick={save} disabled={use.isPending || plan.isError || !plan.data}>
             {use.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Use excess
           </Button>
         </DialogFooter>
@@ -160,6 +181,9 @@ function MoveLine({ m, here }: { m: ExcessMove; here: { kind: DocKind; id: numbe
     <div className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm ${m.reversedAt ? "opacity-60" : ""}`}>
       <span className={m.reversedAt ? "line-through" : ""}>
         <Badge variant="outline" className="mr-2">{incoming ? "Received" : "Used"}</Badge>
+        {m.seCurrency !== m.targetCurrency && (
+          <Badge variant="outline" className="mr-2 border-amber-500/50 text-amber-700 dark:text-amber-300">Paid from {m.seCurrency}</Badge>
+        )}
         {m.seCurrency} {recMoney(m.seAmount)} of SE <Link href={`/reconcile?se=${m.seId}`} className="font-mono text-primary hover:underline">{m.seNumber}</Link>
         {m.source && <> (issued against <Link href={docHref(m.source.kind, m.source.id)} className="text-primary hover:underline">{docLabel(m.source)}</Link>)</>}
         {" "}covered <Link href={docHref(m.target.kind, m.target.id)} className="text-primary hover:underline">{docLabel(m.target)}</Link>
@@ -199,7 +223,13 @@ export function ReconcileDocPanel({ view, compact, onEditSe }: { view: DocView; 
         <StatusBadge status={view.status} label={view.statusLabel} />
         {view.status === "COVERED_BY_EXCESS" && <span className="text-xs text-muted-foreground">Paid on arrival: no invoice expected.</span>}
         {view.notInvoiced > 0 && <span className="text-xs text-amber-700">{view.notInvoiced} SE(s) not invoiced yet: they don't count until invoiced.</span>}
+        {view.excessRate ? <span className="text-xs text-muted-foreground">Agreed rate: ₦{recMoney(view.excessRate)} per $1 (location)</span> : null}
       </div>
+      {(view.excessFlags ?? []).length > 0 && (
+        <ul className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-300">
+          {view.excessFlags!.map((f, i) => <li key={i}>{f}</li>)}
+        </ul>
+      )}
 
       <div className="overflow-x-auto rounded-2xl border bg-card">
         <Table>
@@ -255,6 +285,7 @@ export function ReconcileDocPanel({ view, compact, onEditSe }: { view: DocView; 
                 {(s.excessUsed.USD > 0 || s.excessUsed.NGN > 0) && <span>Excess used: {moneyText(s.excessUsed)}</span>}
                 {(s.excess.USD > 0 || s.excess.NGN > 0) && <span className="text-foreground">Available: {moneyText(s.excessAvailable, "none")}</span>}
               </div>
+              {(s.excessFlags ?? []).map((f, i) => <p key={i} className="text-xs text-amber-700 dark:text-amber-300">{f}</p>)}
             </div>
           );
         })}

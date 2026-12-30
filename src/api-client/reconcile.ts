@@ -15,8 +15,9 @@ export type DocRef = { kind: DocKind; id: number; number: string; title?: string
 
 export type ExcessMove = {
   id: number;
-  kind: "EXCESS" | "DIRECT";
-  seId: number;
+  /** OLD: a move made the old way (WCC to WCC, before SE-level tracking) */
+  kind: "EXCESS" | "DIRECT" | "OLD";
+  seId: number | null;
   seNumber: string;
   source: DocRef | null;
   target: DocRef;
@@ -234,7 +235,7 @@ export function moneyText(m: Money | null | undefined, zero = "—") {
 }
 
 // ── Where the excess came from (line by line) ────────────────────────────
-export type ExcessReason = "QTY" | "RATE" | "NOT_ON_DOC" | "OTHER";
+export type ExcessReason = "QTY" | "RATE" | "NOT_ON_DOC" | "AMOUNT" | "OTHER";
 
 export type ExcessLine = {
   key: string;
@@ -291,7 +292,10 @@ export type ExcessItem = ExcessItemInput & {
 
 export type ExcessBreakdown = {
   lines: ExcessLine[];
-  notOnDoc: { seId: number; seNumber: string; invoiceNumber: string; description: string; unit: string; currency: Cur; qty: number; rate: number; amount: number }[];
+  notOnDoc: { lineRef: string; byHand: boolean; seId: number; seNumber: string; invoiceNumber: string; description: string; unit: string; currency: Cur; qty: number; rate: number; amount: number }[];
+  /** every invoice line of the SEs, and the WCC / PFI line it is counted on ("" = not on it) */
+  invoiceLines: { lineRef: string; seId: number; seNumber: string; invoiceNumber: string; description: string; currency: Cur; qty: number; rate: number; amount: number; matchedKey: string; byHand: boolean }[];
+  docLines: { key: string; description: string; currency: Cur; rate: number; qty: number }[];
   suggestions: ExcessSuggestion[];
   ses: { id: number; seNumber: string }[];
   logged: ExcessItem[];
@@ -306,6 +310,16 @@ export function useExcessBreakdown(kind: DocKind | null, id: number | null | und
     queryKey: ["reconcile", "excess-breakdown", kind, id],
     enabled: enabled && !!kind && !!id,
     queryFn: () => customFetch<ExcessBreakdown>(`/api/reconcile/doc/${kind}/${id}/excess-breakdown`),
+  });
+}
+
+/** Say which WCC / PFI line an invoice line bills. docLineKey "" = not on it, null = back to automatic. */
+export function useSetLineLink(kind: DocKind, docId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { lineRef: string; docLineKey: string | null }) =>
+      customFetch<ExcessBreakdown>(`/api/reconcile/doc/${kind}/${docId}/line-link`, { method: "PUT", body: JSON.stringify(body) }),
+    onSuccess: () => invalidate(qc),
   });
 }
 

@@ -12,6 +12,7 @@ import {
   useExcessBreakdown,
   useRemoveExcessItem,
   useSaveExcessItem,
+  useSetLineLink,
   type Cur,
   type DocKind,
   type ExcessBreakdown as Breakdown,
@@ -46,6 +47,7 @@ const REASONS: { value: ExcessReason; label: string }[] = [
   { value: "QTY", label: "More quantity than allowed" },
   { value: "RATE", label: "Higher rate than allowed" },
   { value: "NOT_ON_DOC", label: "Not on the WCC" },
+  { value: "AMOUNT", label: "Billed more on the line" },
   { value: "OTHER", label: "Other" },
 ];
 
@@ -187,6 +189,38 @@ function ItemDialog({ kind, docId, data, onClose }: { kind: DocKind; docId: numb
   );
 }
 
+/** Which WCC / PFI line an invoice line bills: automatic, a line of the same currency, or not on the document. */
+function LinePicker({ kind, docId, data, line }: {
+  kind: DocKind; docId: number; data: Breakdown;
+  line: { lineRef: string; currency: Cur; matchedKey?: string; byHand: boolean };
+}) {
+  const setLink = useSetLineLink(kind, docId);
+  const options = data.docLines.filter((d) => d.currency === line.currency);
+  const value = line.byHand ? (line.matchedKey || "none") : "auto";
+  const choose = async (v: string) => {
+    try {
+      await setLink.mutateAsync({ lineRef: line.lineRef, docLineKey: v === "auto" ? null : v === "none" ? "" : v });
+    } catch (err) {
+      errorDialog({ title: "Not changed", message: apiErrorMessage(err) });
+    }
+  };
+  const auto = data.docLines.find((d) => d.key === line.matchedKey);
+  return (
+    <Select value={value} onValueChange={choose} disabled={setLink.isPending}>
+      <SelectTrigger className="h-8 w-full min-w-[12rem] text-xs" aria-label="Which line of the document this invoice line bills">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="auto">Automatic{!line.byHand ? (auto ? `: ${auto.description}` : `: not on the ${kind}`) : ""}</SelectItem>
+        {options.map((d) => (
+          <SelectItem key={d.key} value={d.key}>{d.description} ({d.currency} {d.rate ? money(d.currency, d.rate) : "amount"})</SelectItem>
+        ))}
+        <SelectItem value="none">Not on the {kind}</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+}
+
 export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number }) {
   const { data, isLoading } = useExcessBreakdown(kind, docId);
   const save = useSaveExcessItem(kind, docId);
@@ -236,10 +270,11 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
         </div>
         <div className="flex flex-wrap gap-2">
           {curs.map((c) => {
+            // every excess comes from a line; "logged" = someone recorded those lines with a reason
             const done = data.explained[c] >= data.excess[c] - 1;
             return (
               <Badge key={c} variant="outline" className={done ? "border-transparent bg-green-500/15 text-green-700 dark:text-green-400" : ""}>
-                Explained {money(c, data.explained[c])} of {money(c, data.excess[c])}
+                {money(c, data.excess[c])} excess · {done ? "all logged" : `${money(c, data.explained[c])} logged, rest shown below to log`}
               </Badge>
             );
           })}
@@ -313,12 +348,48 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
                 </TableCell>
                 <TableCell className="text-right font-mono text-sm">—</TableCell>
                 <TableCell className="whitespace-nowrap text-right font-mono text-sm font-semibold">+{money(b.currency, b.amount)}</TableCell>
-                <TableCell><Badge className={STATE.EXCESS.cls}>Not on {kind}</Badge></TableCell>
+                <TableCell className="space-y-1.5">
+                  <Badge className={STATE.EXCESS.cls}>Not on {kind}</Badge>
+                  {b.lineRef && (
+                    <div>
+                      <p className="mb-1 text-[11px] text-muted-foreground">Which {kind} line is it?</p>
+                      <LinePicker kind={kind} docId={docId} data={data} line={{ ...b, matchedKey: "" }} />
+                    </div>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
+
+      {data.invoiceLines.length > 0 && (
+        <details className="rounded-xl border p-3">
+          <summary className="cursor-pointer text-sm font-medium">
+            Invoice lines and the {kind} line each one bills ({data.invoiceLines.length}
+            {data.invoiceLines.some((l) => l.byHand) ? `, ${data.invoiceLines.filter((l) => l.byHand).length} set by hand` : ""})
+          </summary>
+          <p className="mt-1 text-xs text-muted-foreground">
+            The app matches each invoice line to a {kind} line by its rate and description. If a description was edited and it
+            picked wrong (or found nothing), choose the right line here. Back to "Automatic" any time.
+          </p>
+          <div className="mt-3 divide-y">
+            {data.invoiceLines.map((l) => (
+              <div key={l.lineRef} className="grid gap-2 py-2 sm:grid-cols-[1fr_minmax(14rem,20rem)] sm:items-center">
+                <div className="min-w-0 text-sm">
+                  <p className="truncate font-medium" title={l.description}>{l.description || "(no description)"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    <Link href={`/reconcile?se=${l.seId}`} className="font-mono text-primary hover:underline">{l.seNumber}</Link>
+                    {" · "}{l.invoiceNumber} · {qty(l.qty)} × {money(l.currency, l.rate)} = {money(l.currency, l.amount)}
+                    {l.byHand && <Badge variant="outline" className="ml-2 px-1 py-0 text-[10px]">set by hand</Badge>}
+                  </p>
+                </div>
+                <LinePicker kind={kind} docId={docId} data={data} line={l} />
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       {open.length > 0 && (
         <div className="space-y-2">

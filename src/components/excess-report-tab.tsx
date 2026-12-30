@@ -18,9 +18,10 @@ type Row = {
   clientName: string; docKind: string; docId: number; docNumber: string; docTitle: string; link: string;
   seId: number; seNumber: string; invoiceNumber: string; component: string; reasonLabel: string; currency: "USD" | "NGN";
   unit: string; allowedQty: number | null; billedQty: number | null; excessQty: number | null; unitRate: number | null;
-  amount: number; note: string; status: "Logged" | "Suggested" | "Not explained";
+  amount: number; note: string; status: "Logged" | "Suggested" | "No line details";
+  seExcess?: number; seAvailable?: number;
 };
-type Totals = { excess: number; logged: number; lines: number; notExplained: number; ses: number };
+type Totals = { excess: number; available: number; used: number; logged: number; lines: number; notExplained: number; ses: number };
 type Report = { totals: Record<string, Totals>; rows: Row[] };
 
 const SYM = { USD: "$", NGN: "₦" } as const;
@@ -85,7 +86,7 @@ export function ExcessReportTab() {
         </div>
       </div>
       <p className="text-sm text-muted-foreground">
-        SEs that billed more than their WCC or pro forma, line by line: units on the WCC, units on the SE, and extra units × rate.
+        Excess still available (not yet used on another WCC or pro forma), line by line: units on the WCC, units on the SE, and extra units × rate.
         Logged = a reason was recorded on Reconcile. Suggested = worked out from the lines.
       </p>
 
@@ -94,7 +95,7 @@ export function ExcessReportTab() {
       ) : isError || !data ? (
         <p className="text-sm text-destructive">Could not load the report.</p>
       ) : curs.length === 0 ? (
-        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No SE in this selection billed more than allowed.</CardContent></Card>
+        <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No excess left in this selection: nothing billed above the WCC, or it has all been used.</CardContent></Card>
       ) : (
         curs.map((c) => {
           const t = data.totals[c];
@@ -103,9 +104,9 @@ export function ExcessReportTab() {
             <section key={c} className="space-y-3">
               <div className="grid gap-3 sm:grid-cols-3">
                 <Card><CardContent className="py-3">
-                  <p className="text-xs text-muted-foreground">Excess ({c})</p>
-                  <p className="text-xl font-semibold tabular-nums text-destructive">{money(c, t.excess)}</p>
-                  <p className="text-xs text-muted-foreground">{t.ses} SE{t.ses === 1 ? "" : "s"}</p>
+                  <p className="text-xs text-muted-foreground">Available excess ({c})</p>
+                  <p className="text-xl font-semibold tabular-nums text-destructive">{money(c, t.available)}</p>
+                  <p className="text-xs text-muted-foreground">{t.ses} SE{t.ses === 1 ? "" : "s"}{t.used > 1 ? ` · ${money(c, t.used)} already used` : ""}</p>
                 </CardContent></Card>
                 <Card><CardContent className="py-3">
                   <p className="text-xs text-muted-foreground">Shown line by line</p>
@@ -113,7 +114,7 @@ export function ExcessReportTab() {
                   <p className="text-xs text-muted-foreground">{money(c, t.logged)} logged with a reason</p>
                 </CardContent></Card>
                 <Card><CardContent className="py-3">
-                  <p className="text-xs text-muted-foreground">Not explained by a line</p>
+                  <p className="text-xs text-muted-foreground">Invoices without line details</p>
                   <p className={`text-xl font-semibold tabular-nums ${t.notExplained > 1 ? "text-amber-600 dark:text-amber-400" : ""}`}>{money(c, t.notExplained)}</p>
                 </CardContent></Card>
               </div>
@@ -141,6 +142,9 @@ export function ExcessReportTab() {
                           <TableCell>
                             <Link href={`/reconcile?se=${r.seId}`} className="whitespace-nowrap font-mono hover:underline">{r.seNumber}</Link>
                             {r.invoiceNumber && <p className="text-xs text-muted-foreground">{r.invoiceNumber}</p>}
+                            {r.seAvailable != null && r.seExcess != null && r.seAvailable < r.seExcess - 1 && (
+                              <p className="text-xs text-amber-700 dark:text-amber-300">{money(c, r.seAvailable)} of {money(c, r.seExcess)} still free</p>
+                            )}
                           </TableCell>
                           <TableCell>
                             <p className="font-medium">{r.component}</p>

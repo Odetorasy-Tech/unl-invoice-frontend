@@ -2,7 +2,7 @@
 // excess went (and came from), with "Use excess" and "Reverse". Used on the Reconcile page,
 // the WCC page and the pro forma invoice page.
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Loader2, Undo2 } from "lucide-react";
 import {
@@ -13,6 +13,7 @@ import {
   useExcessTargets,
   useReverseCoverage,
   useUseExcess,
+  useDeleteWccExcess,
   planExcessUse,
   type Cur,
   type DocKind,
@@ -161,17 +162,25 @@ function UseExcessDialog({ se, kind, open, onClose }: { se: SePosition; kind: Do
 
 function MoveLine({ m, here }: { m: ExcessMove; here: { kind: DocKind; id: number } }) {
   const reverse = useReverseCoverage();
+  const reverseOld = useDeleteWccExcess();
+  const qc = useQueryClient();
   const { toast } = useToast();
   const incoming = m.target.kind === here.kind && m.target.id === here.id;
+  const old = m.kind === "OLD";
   const undo = async () => {
     const ok = await confirmDialog({
       title: "Reverse this use of excess?",
-      description: `${m.seCurrency} ${recMoney(m.seAmount)} goes back to SE ${m.seNumber}. The record stays in the history as reversed.`,
+      description: old
+        ? `${m.seCurrency} ${recMoney(m.seAmount)} goes back to ${docLabel(m.source!)} as free excess, and ${docLabel(m.target)} is no longer covered by it. This old record is removed (the change is kept in the audit log).`
+        : `${m.seCurrency} ${recMoney(m.seAmount)} goes back to SE ${m.seNumber}, and ${docLabel(m.target)} is no longer covered by it. The record stays in the history as reversed.`,
       confirmText: "Reverse",
     });
     if (!ok) return;
     try {
-      await reverse.mutateAsync({ id: m.id });
+      if (old) {
+        await reverseOld.mutateAsync(m.id);
+        await qc.invalidateQueries();
+      } else await reverse.mutateAsync({ id: m.id });
       toast({ title: "Reversed" });
     } catch (err) {
       errorDialog({ title: "Not reversed", message: apiErrorMessage(err) });
@@ -184,7 +193,9 @@ function MoveLine({ m, here }: { m: ExcessMove; here: { kind: DocKind; id: numbe
         {m.seCurrency !== m.targetCurrency && (
           <Badge variant="outline" className="mr-2 border-amber-500/50 text-amber-700 dark:text-amber-300">Paid from {m.seCurrency}</Badge>
         )}
-        {m.seCurrency} {recMoney(m.seAmount)} of SE <Link href={`/reconcile?se=${m.seId}`} className="font-mono text-primary hover:underline">{m.seNumber}</Link>
+        {old && <Badge variant="outline" className="mr-2">Old record</Badge>}
+        {m.seCurrency} {recMoney(m.seAmount)}{" "}
+        {old ? "of excess" : <>of SE <Link href={`/reconcile?se=${m.seId}`} className="font-mono text-primary hover:underline">{m.seNumber}</Link></>}
         {m.source && <> (issued against <Link href={docHref(m.source.kind, m.source.id)} className="text-primary hover:underline">{docLabel(m.source)}</Link>)</>}
         {" "}covered <Link href={docHref(m.target.kind, m.target.id)} className="text-primary hover:underline">{docLabel(m.target)}</Link>
         {m.seCurrency !== m.targetCurrency && ` (${m.targetCurrency} ${recMoney(m.targetAmount)} at ${recMoney(m.fxRate)})`}
@@ -192,8 +203,8 @@ function MoveLine({ m, here }: { m: ExcessMove; here: { kind: DocKind; id: numbe
         {m.note && <span className="text-muted-foreground"> · {m.note}</span>}
         {m.reversedAt && <span className="text-muted-foreground"> · reversed {new Date(m.reversedAt).toLocaleDateString()}{m.reverseReason ? `: ${m.reverseReason}` : ""}</span>}
       </span>
-      {!m.reversedAt && m.kind === "EXCESS" && (
-        <Button size="sm" variant="ghost" onClick={undo} disabled={reverse.isPending}>
+      {!m.reversedAt && (m.kind === "EXCESS" || old) && (
+        <Button size="sm" variant="outline" onClick={undo} disabled={reverse.isPending || reverseOld.isPending}>
           <Undo2 className="mr-1 h-4 w-4" /> Reverse
         </Button>
       )}
@@ -228,6 +239,14 @@ export function ReconcileDocPanel({ view, compact, onEditSe }: { view: DocView; 
       {(view.excessFlags ?? []).length > 0 && (
         <ul className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 text-xs text-amber-800 dark:text-amber-300">
           {view.excessFlags!.map((f, i) => <li key={i}>{f}</li>)}
+          {view.excessMoves.some((m) => !m.reversedAt && (m.kind === "EXCESS" || m.kind === "OLD")) && (
+            <li>
+              <button type="button" className="font-medium underline underline-offset-2"
+                onClick={() => document.getElementById("excess-moves")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+                Go to the excess moves to reverse one
+              </button>
+            </li>
+          )}
         </ul>
       )}
 
@@ -291,11 +310,15 @@ export function ReconcileDocPanel({ view, compact, onEditSe }: { view: DocView; 
         })}
       </div>
 
-      {(view.excessGenerated.USD > 0 || view.excessGenerated.NGN > 0) && <ExcessBreakdown kind={view.kind} docId={view.id} />}
+      {/* line by line: shown once any SE is invoiced, so a wrong line match can be fixed even with no excess */}
+      {(view.excessGenerated.USD > 0 || view.excessGenerated.NGN > 0 || view.totalInvoicedSeValue.USD > 0 || view.totalInvoicedSeValue.NGN > 0) && (
+        <ExcessBreakdown kind={view.kind} docId={view.id} />
+      )}
 
-      {!compact && view.excessMoves.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-sm font-medium">Excess history</p>
+      {(!compact || (view.excessFlags ?? []).length > 0) && view.excessMoves.length > 0 && (
+        <div id="excess-moves" className="scroll-mt-24 space-y-2">
+          <p className="text-sm font-medium">Excess moves</p>
+          <p className="text-xs text-muted-foreground">Press Reverse on a move to undo it: the excess goes back to where it came from.</p>
           {view.excessMoves.map((m) => <MoveLine key={m.id} m={m} here={{ kind: view.kind, id: view.id }} />)}
         </div>
       )}

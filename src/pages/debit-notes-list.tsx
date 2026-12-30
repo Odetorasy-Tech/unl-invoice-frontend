@@ -1,5 +1,6 @@
 import { ExcelLink } from "@/components/excel-link";
-import { memo, useMemo, useState } from "react";
+import { useFlip } from "@/lib/motion";
+import { memo, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Banknote, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 
@@ -49,6 +50,7 @@ const NoteRow = memo(function NoteRow({
   const { note } = row;
   return (
     <tr
+      data-flip-key={row.note.id}
       tabIndex={0}
       onClick={() => onOpen(note.id)}
       onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(note.id); }}
@@ -160,6 +162,8 @@ export default function DebitNoteList() {
   );
   const sorted = useMemo(() => sortRows(filtered, view.sort, COMPARATORS, TIE_BREAK), [filtered, view.sort]);
   const pageInfo = view.paginateRows(sorted);
+  const flipBody = useRef<HTMLTableSectionElement | null>(null);
+  useFlip(flipBody, [pageInfo.pageRows.map((r) => r.note.id).join(",")]); // rows glide to their new place when the sort changes
 
   // Outstanding / settled money in what you're looking at, per currency (never mixes currencies)
   const money = useMemo(() => {
@@ -313,7 +317,7 @@ export default function DebitNoteList() {
                 <th scope="col" className="w-24 p-3"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody ref={flipBody} className="divide-y">
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => <tr key={i}><td colSpan={7} className="p-3"><Skeleton className="h-10 w-full" /></td></tr>)
               ) : pageInfo.pageRows.length === 0 ? (

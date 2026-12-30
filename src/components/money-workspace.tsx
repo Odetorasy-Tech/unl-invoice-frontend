@@ -3,7 +3,7 @@
 //   Payments:  receive money, payment advices, what is still unpaid, the payment report.
 //   Invoices:  all invoices, tracking (sent / rejected dates), SAP postings.
 //   WCC & SE:  WCCs, service entries, reconciling SEs against their WCC or pro forma.
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
   Activity, ArrowRightLeft, Banknote, ClipboardCheck, FileBarChart, FileText, Hourglass, Landmark, Link2, Wallet,
@@ -32,15 +32,40 @@ export const WCC_TABS: Tab[] = [
   { href: "/reconcile", label: "Reconcile", icon: ArrowRightLeft },
 ];
 
+// where each workspace's highlight was last, so it can slide from there when the next tab's page opens
+const lastPlace = new Map<string, { x: number; w: number }>();
+
 function Workspace({ tabs, label, children }: { tabs: Tab[]; label: string; children: ReactNode }) {
   const [location] = useLocation();
   // the longest matching tab wins, so /payments/report is not also "/payments"
   const active = [...tabs].sort((a, b) => b.href.length - a.href.length)
     .find((t) => location === t.href || location.startsWith(`${t.href}/`))?.href;
+  const list = useRef<HTMLUListElement | null>(null);
+  const pill = useRef<HTMLLIElement | null>(null);
+  useLayoutEffect(() => {
+    const ul = list.current, el = pill.current;
+    const on = ul?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!ul || !el || !on) {
+      if (el) el.style.opacity = "0";
+      return;
+    }
+    const to = { x: on.offsetLeft, w: on.offsetWidth };
+    const from = lastPlace.get(label);
+    el.style.opacity = "1";
+    el.style.transition = "none";
+    el.style.transform = `translateX(${(from ?? to).x}px)`;
+    el.style.width = `${(from ?? to).w}px`;
+    void el.offsetWidth; // start from the old place, then slide
+    el.style.transition = "";
+    el.style.transform = `translateX(${to.x}px)`;
+    el.style.width = `${to.w}px`;
+    lastPlace.set(label, to);
+  }, [active, label]);
   return (
     <div className="space-y-5">
       <nav aria-label={label} className="-mx-1 overflow-x-auto px-1 print:hidden">
-        <ul className="flex w-max gap-1 rounded-full border border-card-border bg-card p-1">
+        <ul ref={list} className="relative flex w-max gap-1 rounded-full border border-card-border bg-card p-1">
+          <li ref={pill} aria-hidden role="presentation" className="tab-indicator !top-1 !h-9 !rounded-full !bg-brand !shadow-none" />
           {tabs.map((t) => {
             const on = active === t.href;
             const Icon = t.icon;
@@ -50,8 +75,8 @@ function Workspace({ tabs, label, children }: { tabs: Tab[]; label: string; chil
                   href={t.href}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "press flex h-9 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-label font-medium",
-                    on ? "bg-brand font-semibold text-brand-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    "press relative z-[1] flex h-9 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-label font-medium transition-colors duration-200",
+                    on ? "font-semibold text-brand-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
                   <Icon className="h-4 w-4" aria-hidden />

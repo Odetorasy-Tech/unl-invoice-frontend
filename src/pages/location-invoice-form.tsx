@@ -2,6 +2,7 @@
 //   /location-invoices/new        enter hours or quantities -> preview the invoices the API works out -> save
 //   /location-invoices/:id/edit   change one saved invoice; recalculate the amount; manage its documents
 // Replaces location-invoices-create.tsx and location-invoices-edit.tsx (audit M1).
+import { SlideStep } from "@/lib/motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
 import { format } from "date-fns";
@@ -234,7 +235,13 @@ function LocationInvoiceForm() {
     });
 
   // ── new: step 2 lists the invoices the API worked out (one per currency or payment split) ──
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStepRaw] = useState<1 | 2>(1);
+  // slide direction: the check screen comes in from the right, going back comes in from the left
+  const [stepDir, setStepDir] = useState<"next" | "back" | "none">("none");
+  const setStep = (n: 1 | 2) => {
+    setStepDir(n > step ? "next" : "back");
+    setStepRaw(n);
+  };
   const [rows, setRows] = useState<PreviewRow[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [working, setWorking] = useState(false);
@@ -477,7 +484,7 @@ function LocationInvoiceForm() {
     const byCurrency = currencies.length > 1;
     const bySplit = !byCurrency && rows.length > 1;
     return (
-      <div className="mx-auto max-w-5xl space-y-5 pb-24">
+      <SlideStep step={2} dir={stepDir} className="mx-auto max-w-5xl space-y-5 pb-24">
         <header className="flex items-center gap-3">
           <Button aria-label="Back to the entry" variant="outline" size="icon" onClick={() => setStep(1)} disabled={busy}><ArrowLeft className="h-4 w-4" /></Button>
           <h1 className="text-heading font-semibold">Check the <span className="font-accent text-primary">invoices</span></h1>
@@ -525,13 +532,13 @@ function LocationInvoiceForm() {
           closeLabel={createdIds.current.length ? "Open invoice" : "Close"}
           onRetry={failedFiles.current.length ? retryFiles : undefined}
         />
-      </div>
+      </SlideStep>
     );
   }
 
   // ── the entry (new step 1, and edit) ──
   return (
-    <div className="mx-auto max-w-5xl space-y-5 pb-24">
+    <SlideStep step={1} dir={stepDir} className="mx-auto max-w-5xl space-y-5 pb-24">
       <header className="flex items-center gap-3">
         <Button aria-label="Back" variant="outline" size="icon" onClick={() => setLocation(backTo)} disabled={busy}><ArrowLeft className="h-4 w-4" /></Button>
         <h1 className="text-heading font-semibold">
@@ -742,6 +749,6 @@ function LocationInvoiceForm() {
         onClose={() => { progress.close(); if (mode === "edit" && createdIds.current.length) setLocation(`/location-invoices/${editId}`); }}
         closeLabel={mode === "edit" && createdIds.current.length ? "Open invoice" : "Close"}
       />
-    </div>
+    </SlideStep>
   );
 }

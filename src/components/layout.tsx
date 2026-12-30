@@ -42,6 +42,7 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription } from "./ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { usePushRefresh, useInstall } from "@/lib/pwa";
 import { GlobalSearch } from "@/components/global-search";
+import { MorphIcon, useMagnetic } from "@/lib/motion";
 import { useTheme } from "./theme-provider";
 import { useAuth } from "@/hooks/use-auth";
 import { useHasRole, useLogout } from "@/api-client";
@@ -282,10 +283,11 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed?: boolean; onNavigate
 }
 
 function CreateMenu({ compact, onBulk }: { compact?: boolean; onBulk: () => void }) {
+  const magnet = useMagnetic<HTMLButtonElement>(); // leans toward the mouse a little
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button className="gap-2 rounded-lg" aria-label="Create">
+        <Button ref={magnet} className="gap-2 rounded-lg" aria-label="Create">
           <Plus className="h-4 w-4" />
           {!compact && <span>Create</span>}
         </Button>
@@ -349,7 +351,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       className="rounded-full"
       aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
     >
-      {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+      <MorphIcon on={theme === "dark"} a={<Moon className="h-5 w-5" />} b={<Sun className="h-5 w-5" />} />
     </Button>
   );
 

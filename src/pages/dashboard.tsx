@@ -2,6 +2,7 @@
 // All figures come from one API call (/api/dashboard), added up in the database.
 // Layout: the 12-column grid (index.css .grid-12). Orange = actions and "you are here";
 // the second accent (teal) = money coming in.
+import { CountUp } from "@/lib/motion";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -54,11 +55,14 @@ function useDashboard() {
 }
 
 /** One key figure. `lead` is the figure the page is about (larger); `tone` colours the value. */
-function Kpi({ label, value, note, lead, tone, className }: {
+function Kpi({ label, value, note, lead, tone, className, count }: {
   label: string; value: string; note: string; lead?: boolean; tone?: "warn" | "in"; className?: string;
+  /** the figure as a number, so it rolls up instead of appearing */
+  count?: { value: number; format: (n: number) => string };
 }) {
   return (
     <div
+      data-spotlight
       className={cn(
         "flex flex-col justify-between rounded-[1.25rem] border p-5",
         tone === "in" ? "border-accent-2/25 bg-accent-2-soft" : "border-card-border bg-card",
@@ -75,7 +79,7 @@ function Kpi({ label, value, note, lead, tone, className }: {
           tone === "in" && "text-accent-2",
         )}
       >
-        {value}
+        {count ? <CountUp fromZero value={count.value} format={count.format} /> : value}
       </p>
       <p className="mt-1.5 text-label text-muted-foreground">{note}</p>
     </div>
@@ -194,11 +198,11 @@ export default function Dashboard() {
           ["lg:col-span-5", "lg:col-span-3", "lg:col-span-2", "lg:col-span-2"].map((span, i) => <Skeleton key={i} className={cn("h-[148px] rounded-[1.25rem] sm:col-span-6", span)} />)
         ) : (
           <>
-            <Kpi lead className="sm:col-span-6 lg:col-span-5" label="Outstanding, NGN" value={money("NGN", o.NGN?.amount ?? 0)} note={`${o.NGN?.count ?? 0} documents not yet paid`} />
-            <Kpi className="sm:col-span-6 lg:col-span-3" label="Outstanding, USD" value={money("USD", o.USD?.amount ?? 0)} note={`${o.USD?.count ?? 0} documents`} />
-            <Kpi className="sm:col-span-6 lg:col-span-2" label="Overdue" value={String(lateCount)} tone={lateCount > 0 ? "warn" : undefined}
+            <Kpi lead className="sm:col-span-6 lg:col-span-5" label="Outstanding, NGN" value={money("NGN", o.NGN?.amount ?? 0)} count={{ value: o.NGN?.amount ?? 0, format: (n) => money("NGN", n) }} note={`${o.NGN?.count ?? 0} documents not yet paid`} />
+            <Kpi className="sm:col-span-6 lg:col-span-3" label="Outstanding, USD" value={money("USD", o.USD?.amount ?? 0)} count={{ value: o.USD?.amount ?? 0, format: (n) => money("USD", n) }} note={`${o.USD?.count ?? 0} documents`} />
+            <Kpi className="sm:col-span-6 lg:col-span-2" label="Overdue" value={String(lateCount)} count={{ value: lateCount, format: (n) => String(Math.round(n)) }} tone={lateCount > 0 ? "warn" : undefined}
               note={lateCount ? `${money("NGN", late.NGN?.amount ?? 0, true)} + ${money("USD", late.USD?.amount ?? 0, true)}` : "Nothing past due"} />
-            <Kpi className="sm:col-span-6 lg:col-span-2" tone="in" label="Collected this month" value={money("NGN", got.NGN?.amount ?? 0, true)}
+            <Kpi className="sm:col-span-6 lg:col-span-2" tone="in" label="Collected this month" value={money("NGN", got.NGN?.amount ?? 0, true)} count={{ value: got.NGN?.amount ?? 0, format: (n) => money("NGN", n, true) }}
               note={`${(got.NGN?.count ?? 0) + (got.USD?.count ?? 0)} receipts${got.USD?.amount ? ` · + ${money("USD", got.USD.amount, true)}` : ""}`} />
           </>
         )}

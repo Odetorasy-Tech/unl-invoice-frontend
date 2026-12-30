@@ -1,6 +1,10 @@
 // Parts of the one invoice form (pages/invoice-form.tsx): line items, totals, payment, files.
 // Each part reads the form through react-hook-form's context, so the page only places them.
+import { useRef, useState } from "react";
 import { useFieldArray, useFormContext } from "react-hook-form";
+import { ToastAction } from "@/components/ui/toast";
+import { useToast } from "@/hooks/use-toast";
+import { reducedMotion, useFlip } from "@/lib/motion";
 import { Paperclip, Plus, Trash2, X } from "lucide-react";
 import type { BankAccount } from "@/api-client";
 import { UPLOAD_ACCEPT } from "@/lib/allowed-files";
@@ -30,8 +34,34 @@ export function Section({ title, hint, children, className }: { title: string; h
 
 export function LineItems() {
   const form = useFormContext();
-  const { fields, append, remove } = useFieldArray({ control: form.control, name: "lineItems" });
+  const { fields, append, remove, insert } = useFieldArray({ control: form.control, name: "lineItems" });
   const lines = form.watch("lineItems") || [];
+  const { toast } = useToast();
+  const body = useRef<HTMLTableSectionElement | null>(null);
+  const [restored, setRestored] = useState<string | null>(null);
+  useFlip(body, [fields.map((f) => f.id).join(",")]); // the other lines close the gap, and make room on undo
+
+  // Animated undo: the line fades out, the rest close up; "Undo" puts it back in its old place.
+  const removeLine = (index: number, rowId: string) => {
+    const value = { ...(form.getValues(`lineItems.${index}`) ?? {}) };
+    const done = () => {
+      remove(index);
+      toast({
+        title: `Line ${index + 1} removed`,
+        description: value.description ? String(value.description).slice(0, 60) : undefined,
+        action: (
+          <ToastAction altText="Undo removing the line" onClick={() => {
+            insert(Math.min(index, form.getValues("lineItems").length), value);
+            setRestored(String(index));
+          }}>Undo</ToastAction>
+        ),
+      });
+    };
+    const el = body.current?.querySelector<HTMLElement>(`[data-flip-key="${rowId}"]`);
+    if (el && !reducedMotion()) {
+      el.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.97)" }], { duration: 160, easing: "ease-out" }).finished.then(done, done);
+    } else done();
+  };
   return (
     <div className="overflow-hidden rounded-xl border border-border">
       <table className="block w-full text-sm md:table">
@@ -45,9 +75,10 @@ export function LineItems() {
             <th className="w-12 p-3"><span className="sr-only">Remove</span></th>
           </tr>
         </thead>
-        <tbody className="block divide-y divide-border md:table-row-group">
+        <tbody ref={body} className="block divide-y divide-border md:table-row-group">
           {fields.map((row, index) => (
-            <tr key={row.id} className="grid grid-cols-3 gap-2 p-3 md:table-row md:p-0">
+            <tr key={row.id} data-flip-key={row.id} onAnimationEnd={() => setRestored(null)}
+              className={cn("grid grid-cols-3 gap-2 p-3 md:table-row md:p-0", restored === String(index) && "undo-in")}>
               <td className="col-span-2 row-start-1 self-center text-sm text-muted-foreground md:table-cell md:p-3">
                 <span className="md:hidden">Item </span>{index + 1}
               </td>
@@ -73,7 +104,7 @@ export function LineItems() {
                 {fmtMoney(toNum(lines[index]?.qty) * toNum(lines[index]?.rate))}
               </td>
               <td className="col-start-3 row-start-1 justify-self-end md:table-cell md:p-2 md:text-center">
-                <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${index + 1}`} className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => remove(index)} disabled={fields.length === 1}>
+                <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${index + 1}`} className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => removeLine(index, row.id)} disabled={fields.length === 1}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </td>

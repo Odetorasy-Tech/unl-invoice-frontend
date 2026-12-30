@@ -520,6 +520,58 @@ tbody tr { transition: background-color 150ms ease; }
   .scroll-hero { animation: none; }
 }
 
+
+/* ─── 13 MOTION DETAILS (lib/motion.tsx) ───────────────────────────────────── */
+/* Tab indicator: one highlight slides to the chosen tab instead of jumping (components/ui/tabs.tsx). */
+.tab-indicator {
+  position: absolute; z-index: 0; top: var(--tab-top, 4px); left: 0; height: var(--tab-h, 28px); width: var(--tab-w, 0);
+  transform: translateX(var(--tab-x, 0)); border-radius: 0.375rem; background: hsl(var(--background));
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.12); pointer-events: none;
+  transition: transform 260ms var(--ease-out), width 260ms var(--ease-out), opacity 150ms ease;
+}
+/* Mouse spotlight: a soft light under the mouse on cards marked data-spotlight. */
+[data-spotlight] { position: relative; isolation: isolate; }
+@media (hover: hover) and (pointer: fine) {
+  [data-spotlight]::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+    background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), hsl(var(--brand) / 0.10), transparent 70%);
+    transition: opacity 200ms ease;
+  }
+  [data-spotlight]:hover::before { opacity: 1; }
+}
+/* Icon morphing: two icons crossfade with a quarter turn and a blur. */
+.morph-icon { position: relative; display: inline-grid; place-items: center; }
+.morph-icon > span { grid-area: 1 / 1; display: inline-flex; transition: opacity 200ms ease, transform 260ms var(--ease-out), filter 200ms ease; }
+.morph-icon[data-on="a"] .morph-b, .morph-icon[data-on="b"] .morph-a { opacity: 0; transform: rotate(-90deg) scale(0.6); filter: blur(3px); }
+/* Expanding buttons: an icon button shows its label on hover or keyboard focus. */
+.expand-btn .expand-label { display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
+  transition: max-width 260ms var(--ease-out), opacity 180ms ease, margin 260ms var(--ease-out); }
+.expand-btn:focus-visible .expand-label { max-width: 10rem; opacity: 1; margin-left: 0.375rem; }
+@media (hover: hover) and (pointer: fine) {
+  .expand-btn:hover .expand-label { max-width: 10rem; opacity: 1; margin-left: 0.375rem; }
+}
+/* Expanding cards: content grows open (and can be stopped and reversed mid-way: a transition, not keyframes). */
+.expand-area { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 320ms var(--ease-out), opacity 200ms ease; }
+.expand-area[data-open="true"] { grid-template-rows: 1fr; opacity: 1; }
+.expand-area > * { min-height: 0; overflow: hidden; }
+/* Slide direction: Next comes in from the right, Back from the left. */
+@keyframes unl-from-right { from { opacity: 0; transform: translateX(24px); } }
+@keyframes unl-from-left { from { opacity: 0; transform: translateX(-24px); } }
+.slide-step[data-dir="next"] { animation: unl-from-right 280ms var(--ease-out) both; }
+.slide-step[data-dir="back"] { animation: unl-from-left 280ms var(--ease-out) both; }
+/* Drag and drop: the row being dragged lifts; the others make room as you drag. */
+.drag-lifted { box-shadow: 0 12px 28px -12px hsl(var(--foreground) / 0.45); transform: scale(1.015); background: hsl(var(--card)); position: relative; z-index: 1; }
+/* Animated undo: an item put back grows into its old place. */
+@keyframes unl-undo-in { from { opacity: 0; transform: scale(0.96); } }
+.undo-in { animation: unl-undo-in 320ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator, .morph-icon > span, .expand-btn .expand-label, .expand-area { transition-duration: 0ms; }
+  .morph-icon[data-on="a"] .morph-b, .morph-icon[data-on="b"] .morph-a { transform: none; filter: none; }
+  .slide-step[data-dir] { animation-name: unl-fade; animation-duration: 160ms; }
+  .drag-lifted { transform: none; }
+  .undo-in { animation-name: unl-fade; }
+}
+
 /* ─── TOUCH / PHONES ─────────────────────────────────────────────────────────
    Every control already has its own pressed state (.press, :active), so the browser's grey tap
    flash goes; taps fire at once (no double-tap-zoom wait); holding a button doesn't select its

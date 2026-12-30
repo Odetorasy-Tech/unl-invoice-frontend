@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CountUp } from "@/lib/motion";
 
 type Row = {
   kind: string; id: number; number: string; clientId: number | null; clientName: string; since: string; days: number;
@@ -132,10 +133,12 @@ export default function StuckPage() {
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             {data.steps.map((s) => (
-              <button key={s.key} type="button" onClick={() => setOnly(only === s.key ? null : s.key)}
+              <button key={s.key} type="button" data-spotlight onClick={() => setOnly(only === s.key ? null : s.key)}
                 className={`press rounded-2xl border p-3 text-left ${only === s.key ? "border-primary bg-primary/5" : "bg-card hover:bg-muted/40"}`}>
                 <p className="text-xs text-muted-foreground">{s.label}</p>
-                <p className={`text-2xl font-semibold ${s.count ? "" : "text-muted-foreground"}`}>{s.count}</p>
+                <p className={`text-2xl font-semibold tabular-nums ${s.count ? "" : "text-muted-foreground"}`}>
+                  <CountUp fromZero value={s.count} format={(n) => String(Math.round(n))} />
+                </p>
                 <p className="text-[11px] text-muted-foreground">{s.days}+ days</p>
               </button>
             ))}

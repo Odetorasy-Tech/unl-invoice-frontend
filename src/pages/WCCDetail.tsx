@@ -1,4 +1,5 @@
 import { serverPdfOr } from "@/lib/server-pdf";
+import { useFlip } from "@/lib/motion";
 import { ActivityCard } from "@/components/activity-card";
 import { nextNumbers } from "@/lib/numbering";
 import { refreshAfterChange } from "@/api-client/refresh";
@@ -346,18 +347,32 @@ export default function WccDetail() {
     }
   };
 
-  const handleDrop = (targetId: number) => {
-    if (dragId === null || dragId === targetId) return setDragId(null);
-    const from = docOrder.findIndex((d) => d.id === dragId);
-    const to = docOrder.findIndex((d) => d.id === targetId);
+  // Drag and drop: the dragged file lifts and the others make room while you drag (live), then the
+  // new order is saved once when you let go.
+  const dragStartOrder = useRef<number[]>([]);
+  const startDrag = (docId: number) => {
+    dragStartOrder.current = docOrder.map((d) => d.id);
+    setDragId(docId);
+  };
+  const dragOver = (targetId: number) => {
+    if (dragId === null || dragId === targetId) return;
+    setDocOrder((cur) => {
+      const from = cur.findIndex((d) => d.id === dragId);
+      const to = cur.findIndex((d) => d.id === targetId);
+      if (from < 0 || to < 0) return cur;
+      const next = [...cur];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  };
+  const handleDrop = () => {
     setDragId(null);
-    if (from < 0 || to < 0) return;
-    const next = [...docOrder];
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    setDocOrder(next);
+    const ids = docOrder.map((d) => d.id);
+    if (ids.join(",") === dragStartOrder.current.join(",")) return;
+    dragStartOrder.current = ids; // drop and drag-end both fire: save once
     reorderDocuments.mutate(
-      { id, data: { orderedIds: next.map((d) => d.id) } },
+      { id, data: { orderedIds: ids } },
       {
         onSuccess: () => invalidateAll(),
         onError: () => {
@@ -367,6 +382,8 @@ export default function WccDetail() {
       },
     );
   };
+  const docList = useRef<HTMLDivElement | null>(null);
+  useFlip(docList, [docOrder.map((d) => d.id).join(",")]);
 
   const handleDeleteDoc = () => {
     if (!docToDelete) return;
@@ -999,16 +1016,18 @@ export default function WccDetail() {
                     No documents yet.
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div ref={docList} className="space-y-2">
                     {docOrder.map((doc) => (
                       <div
                         key={doc.id}
+                        data-flip-key={doc.id}
                         draggable
-                        onDragStart={() => setDragId(doc.id)}
+                        onDragStart={() => startDrag(doc.id)}
+                        onDragEnter={() => dragOver(doc.id)}
                         onDragOver={(e: DragEvent<HTMLDivElement>) => e.preventDefault()}
-                        onDrop={() => handleDrop(doc.id)}
-                        onDragEnd={() => setDragId(null)}
-                        className={`flex items-center gap-2 rounded-lg border bg-background p-2 transition-colors hover:bg-muted/10 ${dragId === doc.id ? "opacity-50" : ""}`}
+                        onDrop={(e: DragEvent<HTMLDivElement>) => { e.preventDefault(); handleDrop(); }}
+                        onDragEnd={() => (dragId !== null ? handleDrop() : undefined)}
+                        className={`flex items-center gap-2 rounded-lg border bg-background p-2 transition-[background-color,box-shadow,transform] duration-200 hover:bg-muted/10 ${dragId === doc.id ? "drag-lifted" : ""}`}
                       >
                         <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
                         {doc.contentType === "application/pdf" ? (
@@ -1022,11 +1041,11 @@ export default function WccDetail() {
                         </div>
                         <Button aria-label="Delete"
                           variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          className="expand-btn h-8 shrink-0 gap-0 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
                           onClick={() => setDocToDelete(doc)}
                         >
                           <Trash2 className="h-4 w-4" />
+                          <span className="expand-label text-xs" aria-hidden>Delete</span>
                         </Button>
                       </div>
                     ))}

@@ -1,7 +1,8 @@
 // All invoices: normal and location invoices, pro formas and debit notes in one list.
 // The API filters, sorts, counts and totals; only the page on screen is loaded (/api/documents).
+import { useFlip } from "@/lib/motion";
 import { ExcelLink } from "@/components/excel-link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Copy as CopyIcon, FileText, MapPin, MoreHorizontal, Plus, ReceiptText, SlidersHorizontal, Trash2, Upload, XCircle } from "lucide-react";
@@ -122,12 +123,20 @@ export default function Invoices() {
   if (filters.client !== "ALL") params.set("clientId", filters.client);
   for (const k of ["from", "to", "min", "max"] as const) if (filters[k]) params.set(k, filters[k]);
   const query = params.toString();
+  // rows rise in again for a new search or filter; a new sort only moves them (animated sorting)
+  const revealKey = (() => {
+    const p = new URLSearchParams(params);
+    p.delete("sort");
+    return p.toString();
+  })();
 
   const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ["documents", query],
     queryFn: () => customFetch<Page>(`/api/documents?${query}`),
     placeholderData: keepPreviousData,
   });
+  const flipBody = useRef<HTMLTableSectionElement | null>(null);
+  useFlip(flipBody, [(data?.rows ?? []).map((r) => `${r.kind}-${r.id}`).join(",")]); // animated sorting
 
   const deleteInvoice = useDeleteInvoice();
   const deleteLocation = useDeleteLocationInvoice();
@@ -314,7 +323,7 @@ export default function Invoices() {
               </tr>
             </thead>
             {/* rows rise in quickly when a new page or filter arrives (key = the query) */}
-            <tbody key={query} className="stagger-fast">
+            <tbody ref={flipBody} key={revealKey} className="stagger-fast">
               {isLoading &&
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="border-t border-border"><td colSpan={7} className="px-4 py-3"><Skeleton className="h-9 rounded-lg" /></td></tr>
@@ -322,7 +331,7 @@ export default function Invoices() {
               {data?.rows.map((r) => {
                 const overdue = !r.paid && r.dueDate && r.dueDate < new Date().toISOString().slice(0, 10);
                 return (
-                  <tr key={`${r.kind}-${r.id}`} className="cursor-pointer border-t border-border transition-colors hover:bg-muted/40" onClick={() => setLocation(r.href)}>
+                  <tr key={`${r.kind}-${r.id}`} data-flip-key={`${r.kind}-${r.id}`} className="cursor-pointer border-t border-border transition-colors hover:bg-muted/40" onClick={() => setLocation(r.href)}>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2">
                         <KindIcon kind={r.kind} />

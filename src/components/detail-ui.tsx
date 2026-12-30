@@ -61,8 +61,12 @@ export function DetailHeader({
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex min-w-0 items-start gap-3">
-        <Button asChild variant="outline" size="icon" className="mt-0.5 shrink-0 print:hidden">
-          <Link href={backHref} aria-label={backLabel}><ArrowLeft className="h-4 w-4" /></Link>
+        {/* expanding button: the arrow shows where it goes ("Back to invoices") on hover or focus */}
+        <Button asChild variant="outline" className="expand-btn mt-0.5 h-9 shrink-0 gap-0 px-2.5 print:hidden">
+          <Link href={backHref} aria-label={backLabel}>
+            <ArrowLeft className="h-4 w-4" />
+            <span className="expand-label text-sm" aria-hidden>{backLabel}</span>
+          </Link>
         </Button>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

@@ -1,5 +1,6 @@
 import { ExcelLink } from "@/components/excel-link";
-import { memo, useMemo, useState } from "react";
+import { useFlip } from "@/lib/motion";
+import { memo, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ClipboardCheck, Pencil, SlidersHorizontal, Trash2 } from "lucide-react";
 
@@ -72,6 +73,7 @@ const WccRow = memo(function WccRow({
   const t = TYPES[wcc.wccType as TypeKey] ?? TYPES.NORMAL;
   return (
     <tr
+      data-flip-key={row.wcc.id}
       tabIndex={0}
       onClick={() => onOpen(wcc.id)}
       onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpen(wcc.id); }}
@@ -218,6 +220,8 @@ export default function WccList() {
   );
   const sorted = useMemo(() => sortRows(filtered, view.sort, COMPARATORS, TIE_BREAK), [filtered, view.sort]);
   const pageInfo = view.paginateRows(sorted);
+  const flipBody = useRef<HTMLTableSectionElement | null>(null);
+  useFlip(flipBody, [pageInfo.pageRows.map((r) => r.wcc.id).join(",")]); // rows glide to their new place when the sort changes
 
   const totals = useMemo(() => filtered.reduce((acc, r) => ({ usd: acc.usd + r.usd, ngn: acc.ngn + r.ngn }), { usd: 0, ngn: 0 }), [filtered]);
 
@@ -378,7 +382,7 @@ export default function WccList() {
                 <th scope="col" className="w-20 p-3"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody ref={flipBody} className="divide-y">
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i}><td colSpan={10} className="p-3"><Skeleton className="h-10 w-full" /></td></tr>

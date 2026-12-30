@@ -15,6 +15,17 @@ const when = (iso: string) => {
   return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
+function EventItem({ e }: { e: Event }) {
+  return (
+    <li className="relative">
+      <span className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-card ${e.tone === "good" ? "bg-emerald-500" : e.tone === "bad" ? "bg-destructive" : "bg-muted-foreground/50"}`} />
+      <p className="text-sm font-medium">{e.what}</p>
+      {e.detail && <p className="break-words text-xs text-muted-foreground">{e.detail}</p>}
+      <p className="text-xs text-muted-foreground">{when(e.at)}{e.who ? ` · ${e.who}` : ""}</p>
+    </li>
+  );
+}
+
 export function ActivityCard({ kind, id }: { kind: ActivityKind; id: number }) {
   const [all, setAll] = useState(false);
   const { data, isLoading, isError } = useQuery({
@@ -23,7 +34,8 @@ export function ActivityCard({ kind, id }: { kind: ActivityKind; id: number }) {
     queryFn: () => customFetch<{ events: Event[] }>(`/api/activity/${kind}/${id}`),
   });
   const events = data?.events ?? [];
-  const shown = all ? events : events.slice(0, 6);
+  const first = events.slice(0, 6);
+  const rest = events.slice(6);
   return (
     <DetailCard title="Activity" icon={<History className="h-4 w-4 text-muted-foreground" />} description="Who did what, newest first.">
       {isLoading ? (
@@ -33,16 +45,16 @@ export function ActivityCard({ kind, id }: { kind: ActivityKind; id: number }) {
       ) : events.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>
       ) : (
-        <ol className="relative space-y-3 border-l pl-4">
-          {shown.map((e, i) => (
-            <li key={i} className="relative">
-              <span className={`absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-card ${e.tone === "good" ? "bg-emerald-500" : e.tone === "bad" ? "bg-destructive" : "bg-muted-foreground/50"}`} />
-              <p className="text-sm font-medium">{e.what}</p>
-              {e.detail && <p className="break-words text-xs text-muted-foreground">{e.detail}</p>}
-              <p className="text-xs text-muted-foreground">{when(e.at)}{e.who ? ` · ${e.who}` : ""}</p>
-            </li>
-          ))}
-        </ol>
+        <div className="border-l pl-4">
+          <ol className="relative space-y-3">{first.map((e, i) => <EventItem key={i} e={e} />)}</ol>
+          {rest.length > 0 && (
+            <div className="expand-area" data-open={all}>
+              <div>
+                <ol className="relative space-y-3 pt-3" aria-hidden={!all}>{rest.map((e, i) => <EventItem key={i} e={e} />)}</ol>
+              </div>
+            </div>
+          )}
+        </div>
       )}
       {events.length > 6 && (
         <Button variant="ghost" size="sm" className="mt-2 w-full" onClick={() => setAll((a) => !a)}>

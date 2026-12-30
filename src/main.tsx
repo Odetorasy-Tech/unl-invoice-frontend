@@ -3,6 +3,7 @@ import { setBaseUrl, setAuthTokenGetter } from "@/api-client";
 import App from "./App";
 import "./index.css";
 import { startPwa } from "@/lib/pwa";
+import { startSpotlight } from "@/lib/motion";
 
 // Only set when calling a separately-hosted API without a shared custom
 // domain (e.g. testing against the *.workers.dev URL before you have a
@@ -27,5 +28,7 @@ startPwa((path) => {
   window.history.pushState(null, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
 });
+
+startSpotlight(); // soft light under the mouse on key-figure cards (data-spotlight)
 
 createRoot(document.getElementById("root")!).render(<App />);

@@ -829,7 +829,25 @@ function InvoiceForm() {
                         <FormMessage />
                       </FormItem>
                     )} />
-                    {profile.showSeField && (
+                    <FormField control={form.control} name="seNumber" render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{profile.seFieldLabel}</FormLabel>
+                          <FormControl><Input placeholder="e.g. 1005058051" {...field} value={field.value || ""} /></FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )} />
+                  </>
+                ) : (
+                  <>
+                    <FormField control={form.control} name="nonPoRefNo" render={({ field }) => (
+                      <FormItem className={profile.showSeField || form.watch("seNumber") ? "" : "sm:col-span-2"}>
+                        <FormLabel>Non PO reference</FormLabel>
+                        <FormControl><Input placeholder="e.g. BORR/UNL/HR/OSP/003" {...field} value={field.value || ""} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    {/* Non-PO: the SE box shows when the client asks for it, or the invoice already has an SE */}
+                    {(profile.showSeField || !!form.watch("seNumber")) && (
                       <FormField control={form.control} name="seNumber" render={({ field }) => (
                         <FormItem>
                           <FormLabel>{profile.seFieldLabel}</FormLabel>
@@ -839,14 +857,6 @@ function InvoiceForm() {
                       )} />
                     )}
                   </>
-                ) : (
-                  <FormField control={form.control} name="nonPoRefNo" render={({ field }) => (
-                    <FormItem className="sm:col-span-2">
-                      <FormLabel>Non PO reference</FormLabel>
-                      <FormControl><Input placeholder="e.g. BORR/UNL/HR/OSP/003" {...field} value={field.value || ""} /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
                 )}
               </div>
             </Section>

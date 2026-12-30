@@ -13,9 +13,12 @@ import {
   useRemoveExcessItem,
   useSaveExcessItem,
   useSetLineLink,
+  useAddLineCover,
+  useRemoveLineCover,
   type Cur,
   type DocKind,
   type ExcessBreakdown as Breakdown,
+  type ExcessLine,
   type ExcessItemInput,
   type ExcessReason,
   type ExcessSuggestion,
@@ -41,7 +44,81 @@ const STATE: Record<string, { label: string; cls: string }> = {
   EXCESS: { label: "Billed more", cls: "border-transparent bg-violet-500/15 text-violet-700 dark:text-violet-400" },
   SHORT: { label: "Billed less", cls: "border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-400" },
   NOT_BILLED: { label: "Not billed yet", cls: "border-transparent bg-muted text-muted-foreground" },
+  COVERED: { label: "Covered by excess", cls: "border-transparent bg-sky-500/15 text-sky-700 dark:text-sky-400" },
+  USED: { label: "Excess used on other lines", cls: "border-transparent bg-sky-500/15 text-sky-700 dark:text-sky-400" },
 };
+
+/** Excess still free on a line, and what a line still needs (not billed, not covered). */
+const lineFree = (data: Breakdown, l: ExcessLine) =>
+  data.suggestions.filter((s) => s.lineKey === l.key).reduce((t, s) => t + s.amount, 0);
+const lineGap = (l: ExcessLine) => Math.max(l.allowedAmount - l.billedAmount - l.coveredIn, 0);
+
+/** Use the excess on one line to cover another line of the same document. Never automatic. */
+function CoverDialog({ kind, docId, data, from, onClose }: {
+  kind: DocKind; docId: number; data: Breakdown; from: ExcessLine; onClose: () => void;
+}) {
+  const add = useAddLineCover(kind, docId);
+  const targets = data.lines.filter((l) => l.key !== from.key && l.currency === from.currency && lineGap(l) > 1);
+  const free = lineFree(data, from);
+  const [toKey, setToKey] = useState(targets[0]?.key ?? "");
+  const to = targets.find((l) => l.key === toKey);
+  const most = to ? Math.min(free, lineGap(to)) : 0;
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const submit = async () => {
+    try {
+      await add.mutateAsync({ fromKey: from.key, toKey, amount: amount.trim() ? Number(amount.replace(/,/g, "")) : null, note });
+      onClose();
+    } catch (err) {
+      errorDialog({ title: "Not saved", message: apiErrorMessage(err) });
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Use this excess to cover another line</DialogTitle>
+          <DialogDescription>
+            "{from.description}" has {money(from.currency, free)} excess free. If the SE line also stands for another {kind} line, pick it here.
+            A line you don't pick stays "not invoiced".
+          </DialogDescription>
+        </DialogHeader>
+        {targets.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No other {from.currency} line on this {kind} still needs billing.</p>
+        ) : (
+          <div className="grid gap-3">
+            <div className="space-y-1">
+              <Label>Line it covers</Label>
+              <Select value={toKey} onValueChange={(v) => { setToKey(v); setAmount(""); }}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {targets.map((l) => (
+                    <SelectItem key={l.key} value={l.key}>{l.description} (needs {money(l.currency, lineGap(l))})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Amount ({from.currency})</Label>
+              <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${recMoney(most)} (the most allowed)`} />
+              <p className="text-xs text-muted-foreground">Leave empty to use the most allowed: {money(from.currency, most)}.</p>
+            </div>
+            <div className="space-y-1">
+              <Label>Note (optional)</Label>
+              <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. SE line 3 covers accommodation and breakfast" />
+            </div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={submit} disabled={add.isPending || !to}>
+            {add.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Use it
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const REASONS: { value: ExcessReason; label: string }[] = [
   { value: "QTY", label: "More quantity than allowed" },
@@ -228,6 +305,8 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
   const { toast } = useToast();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [coverFrom, setCoverFrom] = useState<ExcessLine | null>(null);
+  const removeCover = useRemoveLineCover(kind, docId);
 
   if (isLoading) return <Skeleton className="h-40 w-full rounded-2xl" />;
   if (!data) return null;
@@ -250,6 +329,14 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
       errorDialog({ title: "Not all saved", message: apiErrorMessage(err) });
     } finally {
       setBusy(false);
+    }
+  };
+  const dropCover = async (id: number, label: string) => {
+    if (!(await confirmDialog({ title: "Take this cover back?", description: `${label}. The excess goes back to its line and the other line counts as not invoiced again.`, confirmText: "Take back" }))) return;
+    try {
+      await removeCover.mutateAsync(id);
+    } catch (err) {
+      errorDialog({ title: "Not removed", message: apiErrorMessage(err) });
     }
   };
   const drop = async (id: number, label: string) => {
@@ -312,6 +399,20 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
                       ))}
                     </div>
                   )}
+                  {l.coveredBy.map((c) => (
+                    <div key={c.coverId} className="mt-0.5 text-xs text-sky-700 dark:text-sky-400">
+                      {money(l.currency, c.amount)} covered by excess on "{c.fromDescription}"
+                      {c.bySe.length > 0 && <> ({c.bySe.map((s) => s.seNumber).join(", ")})</>}
+                    </div>
+                  ))}
+                  {l.coveredOut > 0 && (
+                    <div className="mt-0.5 text-xs text-sky-700 dark:text-sky-400">{money(l.currency, l.coveredOut)} of its excess covers other lines</div>
+                  )}
+                  {lineFree(data, l) > 1 && data.lines.some((t) => t.key !== l.key && t.currency === l.currency && lineGap(t) > 1) && (
+                    <Button variant="outline" size="sm" className="mt-1.5 h-7 text-xs" onClick={() => setCoverFrom(l)}>
+                      Use excess to cover another line
+                    </Button>
+                  )}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-right font-mono text-sm">
                   {qty(l.allowedQty)} {l.unit}
@@ -362,6 +463,39 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
           </TableBody>
         </Table>
       </div>
+
+      {data.covers.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Lines covered by excess on another line ({data.covers.length})</p>
+          <div className="divide-y rounded-xl border">
+            {data.covers.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-start justify-between gap-2 p-3 text-sm">
+                <div className="min-w-0">
+                  <p>
+                    <span className="font-medium">{c.fromDescription || "(line removed)"}</span> covers{" "}
+                    <span className="font-medium">{c.toDescription || "(line removed)"}</span>:{" "}
+                    <span className="font-mono">{money(c.currency, c.applied)}</span>
+                    {c.applied < c.amount - 1 && <span className="text-muted-foreground"> of {money(c.currency, c.amount)}</span>}
+                  </p>
+                  {c.bySe.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      From {c.bySe.map((s) => `${s.seNumber} (${money(c.currency, s.amount)})`).join(", ")}
+                    </p>
+                  )}
+                  {c.note && <p className="text-xs text-muted-foreground">{c.note}</p>}
+                  {c.problem && <p className="text-xs text-amber-700 dark:text-amber-300">{c.problem}</p>}
+                </div>
+                <Button variant="ghost" size="sm" className="h-8 text-destructive" disabled={removeCover.isPending}
+                  onClick={() => dropCover(c.id, `${c.fromDescription} covers ${c.toDescription}: ${money(c.currency, c.applied)}`)}>
+                  <Trash2 className="mr-1 h-3.5 w-3.5" /> Take back
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {coverFrom && <CoverDialog kind={kind} docId={docId} data={data} from={coverFrom} onClose={() => setCoverFrom(null)} />}
 
       {data.invoiceLines.length > 0 && (
         <details className="rounded-xl border p-3">

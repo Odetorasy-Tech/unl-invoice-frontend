@@ -251,9 +251,30 @@ export type ExcessLine = {
   billedAmount: number;
   extraQty: number;
   difference: number;
-  /** MATCH · EXCESS (billed more) · SHORT (billed less) · NOT_BILLED */
-  state: "MATCH" | "EXCESS" | "SHORT" | "NOT_BILLED";
+  /** MATCH · EXCESS (billed more) · SHORT (billed less) · NOT_BILLED · COVERED (by excess on other lines) · USED (its excess covers other lines) */
+  state: "MATCH" | "EXCESS" | "SHORT" | "NOT_BILLED" | "COVERED" | "USED";
   billedBy: { seId: number; seNumber: string; invoiceNumber: string; qty: number; rate: number; amount: number; extraQty: number }[];
+  /** excess from other lines put on this line, and this line's excess put on other lines */
+  coveredIn: number;
+  coveredOut: number;
+  coveredBy: { coverId: number; fromKey: string; fromDescription: string; amount: number; bySe: { seId: number; seNumber: string; amount: number }[] }[];
+};
+
+/** A person's choice: the excess on one line covers another line of the same WCC / PFI. */
+export type LineCover = {
+  id: number;
+  fromKey: string;
+  toKey: string;
+  fromDescription: string;
+  toDescription: string;
+  currency: Cur;
+  amount: number;
+  /** what could be used (less than amount when the excess went down later) */
+  applied: number;
+  bySe: { seId: number; seNumber: string; amount: number }[];
+  note: string;
+  problem: string;
+  createdAt: string;
 };
 
 export type ExcessItemInput = {
@@ -277,6 +298,8 @@ export type ExcessSuggestion = ExcessItemInput & {
   reasonLabel: string;
   amount: number;
   logged: boolean;
+  /** the WCC / PFI line it is on (null: billed but not on the document) */
+  lineKey: string | null;
 };
 
 export type ExcessItem = ExcessItemInput & {
@@ -298,6 +321,7 @@ export type ExcessBreakdown = {
   docLines: { key: string; description: string; currency: Cur; rate: number; qty: number }[];
   suggestions: ExcessSuggestion[];
   ses: { id: number; seNumber: string }[];
+  covers: LineCover[];
   logged: ExcessItem[];
   excess: Money;
   explained: Money;
@@ -319,6 +343,25 @@ export function useSetLineLink(kind: DocKind, docId: number) {
   return useMutation({
     mutationFn: (body: { lineRef: string; docLineKey: string | null }) =>
       customFetch<ExcessBreakdown>(`/api/reconcile/doc/${kind}/${docId}/line-link`, { method: "PUT", body: JSON.stringify(body) }),
+    onSuccess: () => invalidate(qc),
+  });
+}
+
+/** The excess on line fromKey covers line toKey. amount null = as much as both lines allow. */
+export function useAddLineCover(kind: DocKind, docId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { fromKey: string; toKey: string; amount: number | null; note: string }) =>
+      customFetch<ExcessBreakdown>(`/api/reconcile/doc/${kind}/${docId}/line-covers`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: () => invalidate(qc),
+  });
+}
+
+export function useRemoveLineCover(kind: DocKind, docId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      customFetch<ExcessBreakdown>(`/api/reconcile/doc/${kind}/${docId}/line-covers/${id}`, { method: "DELETE" }),
     onSuccess: () => invalidate(qc),
   });
 }

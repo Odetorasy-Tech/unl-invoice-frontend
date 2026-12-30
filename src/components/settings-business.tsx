@@ -209,7 +209,7 @@ export function ClientInvoiceLayoutFields({
         {toggle("showSeBesidePo", "SE number beside the PO", "Instead of the rig, on PO invoices")}
         {toggle("showPeriod", "Print the PERIOD line")}
         {toggle("autoPeriod", "Fill PERIOD from the month")}
-        {toggle("showSeField", "Ask for the service entry on the form")}
+        {toggle("showSeField", "Service entry on Non-PO invoices too", "PO invoices always ask for it")}
         {toggle("rigOptional", "Rig field is optional")}
       </div>
       <div className="space-y-2">

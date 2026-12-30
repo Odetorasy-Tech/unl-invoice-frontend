@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Row = {
-  clientName: string; docKind: string; docId: number; docNumber: string; docTitle: string; link: string;
+  clientName: string; docKind: string; docId: number; docNumber: string; docTitle: string; docLabel: string; link: string;
   seId: number; seNumber: string; invoiceNumber: string; component: string; reasonLabel: string; currency: "USD" | "NGN";
   unit: string; allowedQty: number | null; billedQty: number | null; excessQty: number | null; unitRate: number | null;
   amount: number; note: string; status: "Logged" | "Suggested" | "No line details";
@@ -123,7 +123,7 @@ export function ExcessReportTab() {
                 <CardContent className="overflow-x-auto">
                   <Table>
                     <TableHeader><TableRow>
-                      <TableHead>WCC / PFI</TableHead>
+                      <TableHead>WCC (job description)</TableHead>
                       <TableHead>SE</TableHead>
                       <TableHead>Component</TableHead>
                       <TableHead className="text-right">Units on WCC</TableHead>
@@ -136,7 +136,7 @@ export function ExcessReportTab() {
                       {rows.map((r, i) => (
                         <TableRow key={i}>
                           <TableCell>
-                            <Link href={r.link} className="whitespace-nowrap font-mono text-primary hover:underline">{r.docNumber}</Link>
+                            <Link href={r.link} className="font-medium text-primary hover:underline">{r.docLabel}</Link>
                             <p className="text-xs text-muted-foreground">{r.clientName}</p>
                           </TableCell>
                           <TableCell>

@@ -69,6 +69,14 @@ function ItemDialog({ kind, docId, data, onClose }: { kind: DocKind; docId: numb
   const [note, setNote] = useState("");
   const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(/,/g, "")));
   const amount = (num(extra) ?? 0) * (num(rate) ?? 0);
+  // only lines this SE billed on an invoice can carry its excess
+  const sid = Number(seId);
+  const seLines = data.lines.filter((l) => l.billedBy.some((b) => b.seId === sid));
+  const seHasInvoice = seLines.length > 0 || data.notOnDoc.some((b) => b.seId === sid);
+  const pickSe = (v: string) => {
+    setSeId(v);
+    if (!data.lines.some((l) => l.key === lineKey && l.billedBy.some((b) => b.seId === Number(v)))) setLineKey("none");
+  };
 
   const chooseLine = (key: string) => {
     setLineKey(key);
@@ -83,6 +91,7 @@ function ItemDialog({ kind, docId, data, onClose }: { kind: DocKind; docId: numb
 
   const submit = async () => {
     if (!seId) return errorDialog({ title: "Pick the SE", message: "Pick the SE that carries this excess." });
+    if (!seHasInvoice) return errorDialog({ title: "No invoice on this SE", message: "Only lines billed on an invoice can have an excess. Invoice the SE first." });
     if (!component.trim()) return errorDialog({ title: "What was it?", message: "Name the line or component, e.g. Operating rate." });
     if (!(amount > 0)) return errorDialog({ title: "Amount missing", message: "Enter the extra quantity and the unit rate." });
     const line = data.lines.find((x) => x.key === lineKey);
@@ -111,7 +120,7 @@ function ItemDialog({ kind, docId, data, onClose }: { kind: DocKind; docId: numb
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label>SE</Label>
-            <Select value={seId} onValueChange={setSeId}>
+            <Select value={seId} onValueChange={pickSe}>
               <SelectTrigger><SelectValue placeholder="Pick the SE" /></SelectTrigger>
               <SelectContent>{data.ses.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.seNumber}</SelectItem>)}</SelectContent>
             </Select>
@@ -122,10 +131,15 @@ function ItemDialog({ kind, docId, data, onClose }: { kind: DocKind; docId: numb
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Not on the {kind} / other</SelectItem>
-                {data.lines.map((l) => <SelectItem key={l.key} value={l.key}>{l.description} ({l.currency})</SelectItem>)}
+                {seLines.map((l) => <SelectItem key={l.key} value={l.key}>{l.description} ({l.currency})</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
+          {!seHasInvoice && (
+            <p className="text-xs text-amber-700 dark:text-amber-300 sm:col-span-2">
+              This SE has no invoice yet. Only lines billed on an invoice can have an excess.
+            </p>
+          )}
           <div className="space-y-1 sm:col-span-2">
             <Label>Component</Label>
             <Input value={component} onChange={(e) => setComponent(e.target.value)} placeholder="e.g. Operating rate" />
@@ -357,10 +371,13 @@ export function ExcessBreakdown({ kind, docId }: { kind: DocKind; docId: number 
               </TableHeader>
               <TableBody>
                 {data.logged.map((x) => (
-                  <TableRow key={x.id}>
+                  <TableRow key={x.id} className={x.invoiced === false ? "opacity-60" : undefined}>
                     <TableCell className="font-mono text-sm">{x.seNumber}</TableCell>
                     <TableCell className="text-sm">
                       {x.component}
+                      {x.invoiced === false && (
+                        <div className="text-xs text-amber-700 dark:text-amber-300">Not counted: this SE did not bill this line on an invoice. Remove it.</div>
+                      )}
                       {x.note && <div className="text-xs text-muted-foreground">{x.note}</div>}
                     </TableCell>
                     <TableCell className="text-xs">{x.reasonLabel}</TableCell>

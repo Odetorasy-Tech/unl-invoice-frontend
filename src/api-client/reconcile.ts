@@ -264,6 +264,8 @@ export type ExcessItem = ExcessItemInput & {
   amount: number;
   createdAt: string;
   removedAt: string | null;
+  /** false: logged on a line this SE never billed on an invoice, so it is not counted */
+  invoiced?: boolean;
 };
 
 export type ExcessBreakdown = {

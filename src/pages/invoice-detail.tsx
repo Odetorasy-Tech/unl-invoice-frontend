@@ -1,4 +1,5 @@
 import { serverPdfOr } from "@/lib/server-pdf";
+import { usePageDetail } from "@/lib/page-title";
 import { ActivityCard } from "@/components/activity-card";
 import { QuickTracking } from "@/components/tracking/quick-tracking";
 import { DocumentFlowCard } from "@/components/document-flow";
@@ -371,6 +372,8 @@ export default function InvoiceDetail() {
       },
     );
   };
+
+  usePageDetail(invoice?.invoiceNumber);
 
   if (isLoading) {
     return (

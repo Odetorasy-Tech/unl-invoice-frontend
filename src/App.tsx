@@ -6,6 +6,7 @@ import { apiErrorMessage } from "@/api-client";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/layout";
+import { PageTitle } from "@/lib/page-title";
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 import NotFound from "@/pages/not-found";
 const InvoiceFormPage = lazy(() => import("@/pages/invoice-form"));
@@ -212,6 +213,7 @@ function App() {
           <TooltipProvider>
             <ScreenErrorBoundary>
               <WouterRouter base={baseUrl}>
+                <PageTitle />
                 <Router />
               </WouterRouter>
             </ScreenErrorBoundary>

@@ -22,7 +22,101 @@ type Row = {
   seExcess?: number; seAvailable?: number;
 };
 type Totals = { excess: number; available: number; used: number; logged: number; lines: number; notExplained: number; ses: number };
-type Report = { totals: Record<string, Totals>; rows: Row[] };
+type Money = { diffUSD: number | null; diffNGN: number | null; diffUsdInNgn: number | null; combinedNgn: number | null };
+type MainRow = Money & { sn: number; description: string; currency: "USD" | "NGN"; wccValue: number | null; seValue: number | null };
+type DocTable = {
+  docKind: string; docLabel: string; clientName: string; link: string; rate: number | null;
+  rows: MainRow[]; total: Money & { wccValue: number | null; seValue: number | null }; used: Money; available: Money; hasUsed: boolean;
+};
+type Grand = Money & { wccValue: number | null; seValue: number | null; available: number };
+type Report = { totals: Record<string, Totals>; rows: Row[]; tables: DocTable[]; grand: Grand };
+
+const ngn = (n: number | null | undefined) => (n == null ? "—" : `₦${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const usd = (n: number | null | undefined) => (n == null ? "—" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+/** The main table: ONE table for every WCC. Bold job-description row, its lines, a thick line between WCCs. */
+function MainTable({ data }: { data: Report }) {
+  let n = 0;
+  const used: Money = { diffUSD: 0, diffNGN: 0, diffUsdInNgn: 0, combinedNgn: 0 };
+  for (const t of data.tables) for (const k of Object.keys(used) as (keyof Money)[]) used[k] = (used[k] ?? 0) + (t.used[k] ?? 0);
+  const anyUsed = Object.values(used).some((v) => Math.abs(v ?? 0) > 1);
+  const g = data.grand;
+  const num = "text-right font-mono text-sm whitespace-nowrap";
+  const cells = (m: Money, bold = false) => (
+    <>
+      <TableCell className={`${num} ${bold ? "font-semibold" : ""}`}>{usd(m.diffUSD)}</TableCell>
+      <TableCell className={`${num} ${bold ? "font-semibold" : ""}`}>{ngn(m.diffNGN)}</TableCell>
+      <TableCell className={`${num} ${bold ? "font-semibold" : ""}`}>{ngn(m.diffUsdInNgn)}</TableCell>
+      <TableCell className={`${num} font-semibold text-destructive`}>{ngn(m.combinedNgn)}</TableCell>
+    </>
+  );
+  return (
+    <Card>
+      <CardHeader><CardTitle className="text-base">Excess by WCC line</CardTitle></CardHeader>
+      <CardContent className="overflow-x-auto">
+        <Table>
+          <TableHeader><TableRow>
+            <TableHead className="w-12">S/N</TableHead>
+            <TableHead>Service description</TableHead>
+            <TableHead className="text-right">WCC value (NGN)</TableHead>
+            <TableHead className="text-right">SE value (NGN)</TableHead>
+            <TableHead className="text-right">Difference USD</TableHead>
+            <TableHead className="text-right">Difference NGN</TableHead>
+            <TableHead className="text-right">USD in NGN</TableHead>
+            <TableHead className="text-right">Combined NGN</TableHead>
+          </TableRow></TableHeader>
+          <TableBody>
+            {data.tables.map((t, i) => [
+              <TableRow key={`h${i}`} className={`bg-muted/60 hover:bg-muted/60 ${i > 0 ? "border-t-2 border-t-foreground/70" : ""}`}>
+                <TableCell />
+                <TableCell colSpan={7} className="font-semibold">
+                  <Link href={t.link} className="hover:underline">{t.docKind === "WCC" ? "" : "Pro forma: "}{t.docLabel}</Link>
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    {t.clientName} · {t.rate ? `rate ${t.rate.toLocaleString("en-US", { minimumFractionDigits: 2 })} to $1` : "no exchange rate set"}
+                  </span>
+                </TableCell>
+              </TableRow>,
+              ...t.rows.map((r) => {
+                n += 1;
+                return (
+                  <TableRow key={`${i}-${r.sn}`}>
+                    <TableCell className="text-muted-foreground">{n}</TableCell>
+                    <TableCell className="font-medium">{r.description}</TableCell>
+                    <TableCell className={num}>{ngn(r.wccValue)}</TableCell>
+                    <TableCell className={num}>{ngn(r.seValue)}</TableCell>
+                    {cells(r)}
+                  </TableRow>
+                );
+              }),
+            ])}
+            <TableRow className="border-t-2 border-t-foreground hover:bg-transparent">
+              <TableCell />
+              <TableCell className="font-semibold">Total</TableCell>
+              <TableCell className={`${num} font-semibold`}>{ngn(g.wccValue)}</TableCell>
+              <TableCell className={`${num} font-semibold`}>{ngn(g.seValue)}</TableCell>
+              {cells(g, true)}
+            </TableRow>
+            {anyUsed && (
+              <>
+                <TableRow className="hover:bg-transparent">
+                  <TableCell /><TableCell className="font-semibold">Less: excess already used on other documents</TableCell>
+                  <TableCell /><TableCell />{cells(used, true)}
+                </TableRow>
+                <TableRow className="hover:bg-transparent">
+                  <TableCell /><TableCell className="font-semibold">Excess still available</TableCell>
+                  <TableCell /><TableCell />
+                  {cells({ diffUSD: (g.diffUSD ?? 0) - (used.diffUSD ?? 0), diffNGN: (g.diffNGN ?? 0) - (used.diffNGN ?? 0),
+                    diffUsdInNgn: (g.diffUsdInNgn ?? 0) - (used.diffUsdInNgn ?? 0), combinedNgn: (g.combinedNgn ?? 0) - (used.combinedNgn ?? 0) }, true)}
+                </TableRow>
+              </>
+            )}
+          </TableBody>
+        </Table>
+        <p className="mt-2 text-xs text-muted-foreground">WCC and SE values are in NGN; USD lines are turned into NGN at each WCC's rate. Difference = what the SE invoices billed on the line minus the WCC value of the line.</p>
+      </CardContent>
+    </Card>
+  );
+}
 
 const SYM = { USD: "$", NGN: "₦" } as const;
 const money = (c: "USD" | "NGN", n: number | null) =>
@@ -85,10 +179,6 @@ export function ExcessReportTab() {
           </Button>
         </div>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Excess still available (not yet used on another WCC or pro forma), line by line: units on the WCC, units on the SE, and extra units × rate.
-        Logged = a reason was recorded on Reconcile. Suggested = worked out from the lines.
-      </p>
 
       {isLoading ? (
         <Skeleton className="h-64 w-full rounded-2xl" />
@@ -97,7 +187,12 @@ export function ExcessReportTab() {
       ) : curs.length === 0 ? (
         <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No excess left in this selection: nothing billed above the WCC, or it has all been used.</CardContent></Card>
       ) : (
-        curs.map((c) => {
+        <>
+        {data.tables.length > 0 && <MainTable data={data} />}
+        <details className="rounded-xl border p-3">
+        <summary className="cursor-pointer text-sm font-medium">Line detail, in units (for us only)</summary>
+        <div className="mt-3 space-y-4">
+        {curs.map((c) => {
           const t = data.totals[c];
           const rows = data.rows.filter((r) => r.currency === c);
           return (
@@ -167,7 +262,10 @@ export function ExcessReportTab() {
               </Card>
             </section>
           );
-        })
+        })}
+        </div>
+        </details>
+        </>
       )}
     </div>
   );

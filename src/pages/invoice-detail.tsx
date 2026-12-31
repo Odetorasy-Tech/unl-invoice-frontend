@@ -674,7 +674,8 @@ export default function InvoiceDetail() {
               </DetailCard>
             )}
 
-            <SapChoicesCard docType="INVOICE" id={Number(id)} posted={!!invoice.posted} />
+            {/* a pro forma is never posted to SAP (its SAP details 404): show the card once it is an invoice */}
+            {!isProforma && <SapChoicesCard docType="INVOICE" id={Number(id)} posted={!!invoice.posted} />}
             <PfiReconciliationCard invoiceId={Number(id)} />
             <DocumentFlowCard kind="INVOICE" id={Number(id)} />
             <ActivityCard kind="invoice" id={Number(id)} />

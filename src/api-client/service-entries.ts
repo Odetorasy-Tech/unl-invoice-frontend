@@ -221,10 +221,14 @@ export function useProformas() {
 export function useConvertProforma() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, invoiceNumber, invoiceDate }: { id: number; invoiceNumber: string; invoiceDate?: string }) =>
+    mutationFn: ({ id, invoiceNumber, invoiceDate, splits }: {
+      id: number; invoiceNumber: string; invoiceDate?: string;
+      /** turn a pro forma that is not split into a split invoice; amounts stay in its own currency */
+      splits?: { percent: number; payableIn: "USD" | "NGN"; bankAccountId?: number | null }[];
+    }) =>
       customFetch<any[]>(`/api/invoices/${id}/convert`, {
         method: "POST",
-        body: JSON.stringify({ invoiceNumber, invoiceDate }),
+        body: JSON.stringify({ invoiceNumber, invoiceDate, ...(splits ? { splits } : {}) }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["proformas"] });

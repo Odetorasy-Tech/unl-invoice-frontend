@@ -23,12 +23,14 @@ type Row = {
 };
 type Totals = { excess: number; available: number; used: number; logged: number; lines: number; notExplained: number; ses: number };
 type Money = { diffUSD: number | null; diffNGN: number | null; diffUsdInNgn: number | null; combinedNgn: number | null };
-type MainRow = Money & { sn: number; description: string; currency: "USD" | "NGN"; wccValue: number | null; seValue: number | null };
+/** WCC and SE values in both currencies: a dual-currency line is one row */
+type Values = { wccUSD: number | null; wccNGN: number | null; seUSD: number | null; seNGN: number | null };
+type MainRow = Money & Values & { sn: number; description: string };
 type DocTable = {
   docKind: string; docLabel: string; clientName: string; link: string; rate: number | null;
-  rows: MainRow[]; total: Money & { wccValue: number | null; seValue: number | null }; used: Money; available: Money; hasUsed: boolean;
+  rows: MainRow[]; total: Money & Values; used: Money; available: Money; hasUsed: boolean;
 };
-type Grand = Money & { wccValue: number | null; seValue: number | null; available: number };
+type Grand = Money & Values & { available: number };
 type Report = { totals: Record<string, Totals>; rows: Row[]; tables: DocTable[]; grand: Grand };
 
 const ngn = (n: number | null | undefined) => (n == null ? "—" : `₦${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
@@ -57,9 +59,11 @@ function MainTable({ data }: { data: Report }) {
         <Table>
           <TableHeader><TableRow>
             <TableHead className="w-12">S/N</TableHead>
-            <TableHead>Service description</TableHead>
-            <TableHead className="text-right">WCC value (NGN)</TableHead>
-            <TableHead className="text-right">SE value (NGN)</TableHead>
+            <TableHead className="min-w-[14rem]">Service description</TableHead>
+            <TableHead className="text-right">WCC value USD</TableHead>
+            <TableHead className="text-right">WCC value NGN</TableHead>
+            <TableHead className="text-right">SE value USD</TableHead>
+            <TableHead className="text-right">SE value NGN</TableHead>
             <TableHead className="text-right">Difference USD</TableHead>
             <TableHead className="text-right">Difference NGN</TableHead>
             <TableHead className="text-right">USD in NGN</TableHead>
@@ -69,7 +73,7 @@ function MainTable({ data }: { data: Report }) {
             {data.tables.map((t, i) => [
               <TableRow key={`h${i}`} className={`bg-muted/60 hover:bg-muted/60 ${i > 0 ? "border-t-2 border-t-foreground/70" : ""}`}>
                 <TableCell />
-                <TableCell colSpan={7} className="font-semibold">
+                <TableCell colSpan={9} className="font-semibold">
                   <Link href={t.link} className="hover:underline">{t.docKind === "WCC" ? "" : "Pro forma: "}{t.docLabel}</Link>
                   <span className="ml-2 text-xs font-normal text-muted-foreground">
                     {t.clientName} · {t.rate ? `rate ${t.rate.toLocaleString("en-US", { minimumFractionDigits: 2 })} to $1` : "no exchange rate set"}
@@ -82,8 +86,10 @@ function MainTable({ data }: { data: Report }) {
                   <TableRow key={`${i}-${r.sn}`}>
                     <TableCell className="text-muted-foreground">{n}</TableCell>
                     <TableCell className="font-medium">{r.description}</TableCell>
-                    <TableCell className={num}>{ngn(r.wccValue)}</TableCell>
-                    <TableCell className={num}>{ngn(r.seValue)}</TableCell>
+                    <TableCell className={num}>{usd(r.wccUSD)}</TableCell>
+                    <TableCell className={num}>{ngn(r.wccNGN)}</TableCell>
+                    <TableCell className={num}>{usd(r.seUSD)}</TableCell>
+                    <TableCell className={num}>{ngn(r.seNGN)}</TableCell>
                     {cells(r)}
                   </TableRow>
                 );
@@ -92,19 +98,21 @@ function MainTable({ data }: { data: Report }) {
             <TableRow className="border-t-2 border-t-foreground hover:bg-transparent">
               <TableCell />
               <TableCell className="font-semibold">Total</TableCell>
-              <TableCell className={`${num} font-semibold`}>{ngn(g.wccValue)}</TableCell>
-              <TableCell className={`${num} font-semibold`}>{ngn(g.seValue)}</TableCell>
+              <TableCell className={`${num} font-semibold`}>{usd(g.wccUSD)}</TableCell>
+              <TableCell className={`${num} font-semibold`}>{ngn(g.wccNGN)}</TableCell>
+              <TableCell className={`${num} font-semibold`}>{usd(g.seUSD)}</TableCell>
+              <TableCell className={`${num} font-semibold`}>{ngn(g.seNGN)}</TableCell>
               {cells(g, true)}
             </TableRow>
             {anyUsed && (
               <>
                 <TableRow className="hover:bg-transparent">
                   <TableCell /><TableCell className="font-semibold">Less: excess already used on other documents</TableCell>
-                  <TableCell /><TableCell />{cells(used, true)}
+                  <TableCell /><TableCell /><TableCell /><TableCell />{cells(used, true)}
                 </TableRow>
                 <TableRow className="hover:bg-transparent">
                   <TableCell /><TableCell className="font-semibold">Excess still available</TableCell>
-                  <TableCell /><TableCell />
+                  <TableCell /><TableCell /><TableCell /><TableCell />
                   {cells({ diffUSD: (g.diffUSD ?? 0) - (used.diffUSD ?? 0), diffNGN: (g.diffNGN ?? 0) - (used.diffNGN ?? 0),
                     diffUsdInNgn: (g.diffUsdInNgn ?? 0) - (used.diffUsdInNgn ?? 0), combinedNgn: (g.combinedNgn ?? 0) - (used.combinedNgn ?? 0) }, true)}
                 </TableRow>
@@ -112,7 +120,7 @@ function MainTable({ data }: { data: Report }) {
             )}
           </TableBody>
         </Table>
-        <p className="mt-2 text-xs text-muted-foreground">WCC and SE values are in NGN; USD lines are turned into NGN at each WCC's rate. Difference = what the SE invoices billed on the line minus the WCC value of the line.</p>
+        <p className="mt-2 text-xs text-muted-foreground">A line in both currencies is one row with its USD and NGN values. USD is turned into NGN at each WCC's rate. Difference = what the SE invoices billed on the line minus the WCC value of the line.</p>
       </CardContent>
     </Card>
   );

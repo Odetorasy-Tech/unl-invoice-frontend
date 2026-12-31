@@ -206,7 +206,7 @@ export function ClientInvoiceLayoutFields({
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         {toggle("wellNameInBillTo", "Well name under the address")}
-        {toggle("showSeBesidePo", "SE number beside the PO", "Instead of the rig, on PO invoices")}
+        {toggle("showSeBesidePo", "Leave the rig / location row off", "The service entry prints once, above the PO, for every client")}
         {toggle("showPeriod", "Print the PERIOD line")}
         {toggle("autoPeriod", "Fill PERIOD from the month")}
         {toggle("showSeField", "Service entry on Non-PO invoices too", "PO invoices always ask for it")}

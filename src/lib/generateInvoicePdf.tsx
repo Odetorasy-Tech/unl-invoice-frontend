@@ -184,9 +184,10 @@ export async function generateInvoicePdfBytes(
   ry += 12;
 
   if (invoice.invoiceType === "PO" || invoice.invoiceType === "NON_PO") {
+    // one SE row: the invoice has a service entry or it does not (label from the client's settings)
     if (invoice.seNumber) {
       doc.setFont("helvetica", "bold");
-      doc.text("Service Entry", rightColX, ry);
+      doc.text(profile.seFieldLabel || "Service Entry", rightColX, ry);
       doc.setFont("helvetica", "normal");
       doc.text(String(invoice.seNumber || ""), rightColX + 30, ry);
       ry += 5;
@@ -211,12 +212,7 @@ export async function generateInvoicePdfBytes(
   ry += 5;
 
   if (invoice.seNumber || invoice.rigWellName) {
-    if (profile.showSeBesidePo && invoice.invoiceType === "PO") {
-      doc.setFont("helvetica", "bold");
-      doc.text("SE:", rightColX, ry);
-      doc.setFont("helvetica", "normal");
-      doc.text(String(invoice.seNumber || ""), rightColX + 30, ry);
-    } else if (!profile.showSeBesidePo && !profile.wellNameInBillTo && profile.rigLabel) {
+    if (!profile.showSeBesidePo && !profile.wellNameInBillTo && profile.rigLabel) {
       doc.setFont("helvetica", "bold");
       doc.text(profile.rigLabel, rightColX, ry);
       doc.setFont("helvetica", "normal");

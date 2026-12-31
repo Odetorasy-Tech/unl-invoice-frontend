@@ -166,9 +166,10 @@ export async function generateLocationInvoicePdfBytes(
 
   // Insert PO Number / SE Number logic here
   if (isPO || !isPO) {
+    // one SE row: the invoice has a service entry or it does not (label from the client's settings)
     if (invoice.seNumber) {
       doc.setFont("helvetica", "bold");
-      doc.text("Service Entry", rightColX, ry);
+      doc.text(profile.seFieldLabel || "Service Entry", rightColX, ry);
       doc.setFont("helvetica", "normal");
       doc.text(String(seNumber || ""), rightColX + 30, ry);
       ry += 5;
@@ -193,12 +194,7 @@ export async function generateLocationInvoicePdfBytes(
   ry += 5;
 
   if (seNumber || invoice.locationName) {
-    if (profile.showSeBesidePo && isPO) {
-      doc.setFont("helvetica", "bold");
-      doc.text("SE:", rightColX, ry);
-      doc.setFont("helvetica", "normal");
-      doc.text(String(seNumber || ""), rightColX + 30, ry);
-    } else if (!profile.showSeBesidePo && !profile.wellNameInBillTo && placeLabel) {
+    if (!profile.showSeBesidePo && !profile.wellNameInBillTo && placeLabel) {
       doc.setFont("helvetica", "bold");
       doc.text(placeLabel, rightColX, ry);
       doc.setFont("helvetica", "normal");
